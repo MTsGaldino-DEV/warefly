@@ -238,6 +238,8 @@
 .quadro-icone.alerta { background: var(--st-alerta-fundo); color: var(--st-alerta-texto); }
 .cartao-v2-titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-1); }
 .cartao-v2-titulo .nome { font-size: var(--tam-peq); font-weight: var(--peso-medio); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Número do documento (DSP-AAAA-NNNNN) não quebra no meio. */
+.cartao-v2-titulo .estado .mono { white-space: nowrap; }
 .estado { display: flex; align-items: center; gap: var(--esp-3); font-size: 0.72rem; color: var(--texto-2); }
 .cartao-v2-corpo { overflow: hidden; }
 .conteudo-corpo { display: flex; flex-direction: column; gap: var(--esp-6); padding: 0 var(--esp-7) var(--esp-7); }
@@ -784,6 +786,9 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 .tabela-detalhe.reserva .linha-detalhe { grid-template-columns: minmax(220px, 1.4fr) 140px 110px 100px minmax(200px, 1.2fr) minmax(150px, 0.9fr); }
 .tabela-detalhe.retirada-tab .linha-detalhe { grid-template-columns: 110px minmax(240px, 1fr) 140px 180px; }
 .tabela-detalhe.novo .linha-detalhe { grid-template-columns: minmax(200px, 1.3fr) 120px 170px minmax(200px, 1.2fr) 40px; }
+/* Nova solicitação ao 211 e contagem de inventário */
+.tabela-detalhe.solicitacao-nova .linha-detalhe { grid-template-columns: minmax(200px, 1.4fr) 130px 110px 150px 40px; }
+.tabela-detalhe.inventario-contagem .linha-detalhe { grid-template-columns: minmax(220px, 1.6fr) 130px 160px 110px; }
 .seriais-v2 summary { cursor: pointer; font-size: 0.68rem; color: var(--cor-marca); }
 .seriais-v2 .mono { display: block; margin-top: var(--esp-2); font-size: 0.66rem; color: var(--texto-2); line-height: 1.5; }
 .seriais-chips { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin-top: var(--esp-2); }
@@ -978,6 +983,10 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 .legenda-mapa i.redondo { border-radius: var(--raio-pilula); }
 .vazio-mapa { position: absolute; z-index: 5; left: 50%; top: 55%; transform: translateX(-20%); margin: 0; font-size: var(--tam-legenda); color: var(--texto-2); }
 
+/* Carregando ou falha ao ler o banco: aviso no meio do palco, por cima do mapa. */
+.aviso-palco { position: absolute; z-index: 6; left: 50%; top: var(--esp-8); transform: translateX(-50%); margin: 0; padding: var(--esp-6) var(--esp-8); display: flex; align-items: center; gap: var(--esp-6); font-size: var(--tam-legenda); color: var(--texto-2); }
+.aviso-palco.erro { background: var(--st-alerta-fundo); color: var(--st-alerta-texto); }
+
 /* Janela da equipe (resumo) */
 .secao-janela { display: flex; flex-direction: column; gap: var(--esp-4); }
 .secao-janela h3 { margin: 0; font-size: 0.85rem; font-weight: var(--peso-forte); }
@@ -989,3 +998,20 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 .chips-bases { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
 .chip-base { padding: 2px var(--esp-3); border-radius: var(--raio-badge); background: var(--superficie-elevada); box-shadow: inset 0 0 0 1px var(--borda-forte); font-size: 0.68rem; font-family: var(--fonte-mono); color: var(--texto-2); }
 .chip-base.forte { background: var(--st-ok-fundo); color: var(--st-ok-texto); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cor-operacao) 35%, transparent); }
+
+/* Carro da equipe pelo kit mínimo: mesma regra e cores das bases. */
+.no-equipe.nivel-proximo { --base-forte: var(--st-atencao); background: color-mix(in srgb, var(--st-atencao) 88%, black); color: var(--cor-estrutura); }
+.no-equipe.nivel-abaixo { --base-forte: var(--st-alerta); background: color-mix(in srgb, var(--st-alerta) 82%, black); }
+.no-equipe-nivel { align-self: flex-start; margin-top: var(--esp-1); padding: 1px var(--esp-3); border-radius: var(--raio-pilula); font-size: 0.58rem; font-weight: var(--peso-forte); background: color-mix(in srgb, currentColor 14%, transparent); }
+/* Aviso no mapa geral: alguma equipe com origem no local está com o carro amarelo ou vermelho. */
+.aviso-equipes { position: absolute; top: -8px; right: -10px; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--raio-pilula); background: var(--superficie-elevada); box-shadow: 0 0 0 2px var(--aviso-cor, var(--st-atencao)), 0 4px 10px rgba(17, 24, 39, .18); color: var(--aviso-cor, var(--st-atencao)); }
+.aviso-equipes .ic { width: 12px; height: 12px; }
+.aviso-equipes.nivel-proximo { --aviso-cor: var(--st-atencao); }
+.aviso-equipes.nivel-abaixo { --aviso-cor: var(--st-alerta); }
+.no-base:has(> .aviso-equipes) { position: relative; }
+.no-base > .aviso-equipes { top: -9px; right: 3px; }
+.no-211-cab .aviso-equipes { position: static; flex: none; margin-left: auto; }
+.no-211-cab .aviso-equipes + .ponto { margin-left: var(--esp-3); }
+.legenda-mapa i.aviso-equipes { position: static; width: 10px; height: 10px; border-radius: var(--raio-pilula); box-shadow: 0 0 0 2px var(--st-alerta); background: var(--superficie-elevada); }
+.tabela-detalhe.carro-tab .linha-detalhe { grid-template-columns: 90px minmax(180px, 1fr) 100px 70px 140px minmax(90px, .7fr); }
+.secao-janela .chips-v2 { margin-bottom: var(--esp-4); }

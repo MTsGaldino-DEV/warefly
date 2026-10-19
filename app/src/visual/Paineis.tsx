@@ -1,34 +1,36 @@
 import { animate, AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { mensagemErro } from '../lib/erros'
+import { useDados } from './DadosArmazem'
 import {
   atendimento,
   capacidade,
   colaborador,
-  COBERTURA_BASES,
   COBERTURA_BOA,
   COBERTURA_CRITICA,
-  DIVERGENCIAS,
   emCaixas,
-  ENTREGAS,
-  estoqueDoLocal,
-  GRUPOS,
-  INDICADORES,
   nivelDoItem,
   nivelDoLocal,
   nomeLocal,
-  RESERVAS,
+  RECURSOS,
   retiradaPendente,
   saldoReserva,
   validarAnexo,
+  docDaRetirada,
+  type DocGuia,
   type Capacidade,
   type CodigoBase,
   type CodigoLocal,
+  type Colaborador,
+  type Contagem,
   type Despacho,
   type Equipe,
+  type Indicador,
   type NivelItem,
   type Retirada,
   type Solicitacao,
-} from './exemplo'
+} from './modelo'
 import type { DocumentoGuia } from './Guia'
 import { MOLA } from './movimento'
 import { ROTULO_SITUACAO, SELO_CAPACIDADE, SELO_NIVEL, subtituloLocal, TEXTO_CAPACIDADE, TEXTO_NIVEL, TOM_NIVEL, TOM_SITUACAO, type TomTrilho } from './rotulos'
@@ -106,10 +108,10 @@ function Barras({ valores, cor, destaque }: { valores: number[]; cor: string; de
 
 const COR_TOM = { ok: 'var(--cor-operacao)', alerta: 'var(--st-alerta)', info: 'var(--cor-marca)', transito: 'var(--st-transito)', neutro: 'var(--st-neutro)' }
 
-export function Indicadores() {
+export function Indicadores({ lista }: { lista: Indicador[] }) {
   return (
     <div className="indicadores">
-      {INDICADORES.map((k) => (
+      {lista.map((k) => (
         <div key={k.id} className="indicador">
           <div>
             <div className="indicador-valor">
@@ -186,7 +188,6 @@ export function PainelSaida({
   onAbrir,
   onGuia,
   onSolicitacoes,
-  onAnexarGuia,
 }: {
   despachos: Despacho[]
   retiradas: Retirada[]
@@ -195,9 +196,10 @@ export function PainelSaida({
   onAbrir: (j: ConteudoJanela) => void
   onGuia: (d: DocumentoGuia) => void
   onSolicitacoes: () => void
-  onAnexarGuia: (id: string, arquivo: File) => void
 }) {
+  const { poderes } = useDados()
   const [aba, setAba] = useState<AbaSaida>('local')
+  const podeNovo = aba === 'local' ? poderes.opera211 || poderes.bases.length > 0 : poderes.opera211 && RECURSOS.despachoAvulso
   // Retirada só sai daqui quando a guia assinada é anexada; as concluídas ficam no histórico de retiradas.
   const pendentes = retiradas.filter(retiradaPendente)
   const concluidas = retiradas.length - pendentes.length
@@ -231,18 +233,20 @@ export function PainelSaida({
       </div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={aba} className="modo-corpo" initial={{ opacity: 0, x: aba === 'local' ? -12 : 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: aba === 'local' ? 12 : -12 }} transition={{ duration: 0.16 }}>
-          <button type="button" className={`botao-v2 novo-${aba}`} onClick={() => onAbrir(aba === 'bases' ? { tipo: 'novoDespacho' } : { tipo: 'novaRetirada' })}>
-            <span className="botao-v2-texto">
-              <Icone nome="mais" /> {modo.novo}
-            </span>
-          </button>
+          {podeNovo && (
+            <button type="button" className={`botao-v2 novo-${aba}`} onClick={() => onAbrir(aba === 'bases' ? { tipo: 'novoDespacho' } : { tipo: 'novaRetirada' })}>
+              <span className="botao-v2-texto">
+                <Icone nome="mais" /> {modo.novo}
+              </span>
+            </button>
+          )}
           <span className="modo-legenda">{aba === 'bases' ? `${despachos.length} despachos ativos` : `${pendentes.length} aguardando guia assinada`}</span>
           <div className="painel-rolagem" role="tabpanel" aria-label={modo.titulo}>
             <AnimatePresence initial={false} mode="popLayout">
               {aba === 'bases'
                 ? despachos.map((d) => <CartaoDespacho key={d.id} d={d} aberto={aberto === d.id} alternar={() => setAberto(aberto === d.id ? null : d.id)} onAbrir={onAbrir} onGuia={onGuia} />)
                 : pendentes.map((r) => (
-                    <CartaoRetirada key={r.id} r={r} equipe={equipes.find((e) => e.id === r.equipe)} aberto={aberto === r.id} alternar={() => setAberto(aberto === r.id ? null : r.id)} onAbrir={onAbrir} onGuia={onGuia} onAnexarGuia={onAnexarGuia} />
+                    <CartaoRetirada key={r.id} r={r} equipe={equipes.find((e) => e.id === r.equipe)} aberto={aberto === r.id} alternar={() => setAberto(aberto === r.id ? null : r.id)} onAbrir={onAbrir} onGuia={onGuia} />
                   ))}
             </AnimatePresence>
             {total[aba] === 0 && <p className="vazio-v2">{modo.vazio}</p>}
@@ -321,7 +325,6 @@ function CartaoRetirada({
   alternar,
   onAbrir,
   onGuia,
-  onAnexarGuia,
 }: {
   r: Retirada
   equipe?: Equipe
@@ -329,9 +332,9 @@ function CartaoRetirada({
   alternar: () => void
   onAbrir: (j: ConteudoJanela) => void
   onGuia: (g: DocumentoGuia) => void
-  onAnexarGuia: (id: string, arquivo: File) => void
 }) {
-  const pessoa = colaborador(r.retiradoPor)
+  const { colaboradores } = useDados()
+  const pessoa = colaborador(r.retiradoPor, colaboradores)
   return (
     <motion.article layout className={`cartao-v2${aberto ? ' aberto' : ''}`} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={MOLA}>
       <motion.div layout="position" className="cartao-v2-cab">
@@ -340,11 +343,11 @@ function CartaoRetirada({
         </span>
         <div className="cartao-v2-titulo">
           <span className="nome">
-            {pessoa?.nome ?? `Mat. ${r.retiradoPor}`} · <span className="sec">{equipe?.codigo ?? '—'}</span>
+            {pessoa?.nome ?? r.retiradoPorNome ?? `Mat. ${r.retiradoPor}`} · <span className="sec">{equipe?.codigo ?? '—'}</span>
           </span>
-          <span className="estado">
+          <span className="estado" title={`Retirada em ${r.data}`}>
             <span className="ponto atencao" />
-            <span className="mono">{r.numero}</span> · {r.local === '211' ? '211' : r.local} · {r.data.slice(0, 5)} {r.data.slice(11)}
+            <span className="mono">{r.numero}</span> · {r.local}
           </span>
         </div>
         <button type="button" className="botao-quadrado" aria-label={aberto ? 'Recolher' : 'Expandir'} aria-expanded={aberto} onClick={alternar}>
@@ -356,7 +359,7 @@ function CartaoRetirada({
           <motion.div key="corpo" className="cartao-v2-corpo" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={MOLA}>
             <div className="conteudo-corpo">
               <ListaItens itens={r.itens} />
-              <CampoGuiaAssinada r={r} onAnexar={onAnexarGuia} />
+              <CampoGuiaAssinada doc={docDaRetirada(r)} />
               <div className="dupla-botoes">
                 <button type="button" className="botao-v2 claro baixo" onClick={() => onAbrir({ tipo: 'retirada', retirada: r })}>
                   <span className="botao-v2-texto">
@@ -377,22 +380,39 @@ function CartaoRetirada({
 
 /**
  * Anexo da guia assinada (foto ou PDF). No cartão é só o botão; na janela da retirada mostra também o arquivo, quem anexou e quando.
- * No modo visual o arquivo fica só nesta sessão do navegador.
+ * O arquivo vai para o bucket privado "guias"; abrir gera um link temporário.
  */
-export function CampoGuiaAssinada({ r, onAnexar, bloco = false }: { r: Retirada; onAnexar: (id: string, arquivo: File) => void; bloco?: boolean }) {
+export function CampoGuiaAssinada({ doc, bloco = false }: { doc: DocGuia; bloco?: boolean }) {
+  const { anexarGuia, linkDaGuia } = useDados()
   const entrada = useRef<HTMLInputElement>(null)
   const [erro, setErro] = useState<string | null>(null)
-  const escolher = (e: ChangeEvent<HTMLInputElement>) => {
+  const [enviando, setEnviando] = useState(false)
+  const escolher = async (e: ChangeEvent<HTMLInputElement>) => {
     const arquivo = e.target.files?.[0]
     e.target.value = ''
     if (!arquivo) return
     const v = validarAnexo(arquivo)
     if ('erro' in v) return setErro(v.erro)
     setErro(null)
-    onAnexar(r.id, arquivo)
+    setEnviando(true)
+    try {
+      await anexarGuia(doc.tipo, doc.id, arquivo)
+    } catch (x) {
+      setErro(mensagemErro(x))
+    } finally {
+      setEnviando(false)
+    }
   }
-  const g = r.guiaAssinada
-  const campo = <input ref={entrada} type="file" accept="image/*,application/pdf" hidden onChange={escolher} aria-label={`Arquivo da guia assinada da ${r.numero}`} />
+  const abrir = async (caminho: string) => {
+    try {
+      window.open(await linkDaGuia(caminho), '_blank', 'noopener')
+    } catch (x) {
+      setErro(mensagemErro(x))
+    }
+  }
+  const g = doc.guia
+  const campo = <input ref={entrada} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden onChange={(e) => void escolher(e)} aria-label={`Arquivo da guia assinada da ${doc.numero}`} />
+  const rotuloEnvio = enviando ? 'Enviando a guia…' : g ? 'Trocar arquivo' : 'Anexar guia assinada'
   const aviso = erro && (
     <p className="erro-v2" role="alert">
       {erro}
@@ -402,9 +422,9 @@ export function CampoGuiaAssinada({ r, onAnexar, bloco = false }: { r: Retirada;
     return (
       <>
         {campo}
-        <button type="button" className="botao-v2 baixo anexar-guia" onClick={() => entrada.current?.click()}>
+        <button type="button" className="botao-v2 baixo anexar-guia" onClick={() => entrada.current?.click()} disabled={enviando}>
           <span className="botao-v2-texto">
-            <Icone nome="clipe" /> Anexar guia assinada
+            <Icone nome="clipe" /> {rotuloEnvio}
           </span>
         </button>
         {aviso}
@@ -419,20 +439,24 @@ export function CampoGuiaAssinada({ r, onAnexar, bloco = false }: { r: Retirada;
       <div className="anexo-texto">
         <strong>{g ? g.arquivo : 'Falta anexar a guia assinada'}</strong>
         <span className="sec">
-          {g ? `${g.formato === 'pdf' ? 'PDF' : 'Foto'} anexada por ${g.anexadoPor} em ${g.anexadoEm}` : 'A retirada fica pendente na Saída de material até a foto ou o PDF da guia assinada entrar.'}
+          {g
+            ? `${g.formato === 'pdf' ? 'PDF' : 'Foto'} anexada por ${g.anexadoPor} em ${g.anexadoEm}`
+            : doc.tipo === 'saida'
+              ? 'A retirada fica pendente na Saída de material até a foto ou o PDF da guia assinada entrar.'
+              : 'Anexe a foto ou o PDF da guia assinada por quem levou o material.'}
         </span>
       </div>
       <div className="anexo-acoes">
-        {g?.url && (
-          <a className="botao-v2 claro baixo" href={g.url} target="_blank" rel="noreferrer">
+        {g?.caminho && (
+          <button type="button" className="botao-v2 claro baixo" onClick={() => g.caminho && void abrir(g.caminho)}>
             <span className="botao-v2-texto">
               <Icone nome="abrir" /> Ver arquivo
             </span>
-          </a>
+          </button>
         )}
-        <button type="button" className={`botao-v2 baixo${g ? ' claro' : ' anexar-guia'}`} onClick={() => entrada.current?.click()}>
+        <button type="button" className={`botao-v2 baixo${g ? ' claro' : ' anexar-guia'}`} onClick={() => entrada.current?.click()} disabled={enviando}>
           <span className="botao-v2-texto">
-            <Icone nome="clipe" /> {g ? 'Trocar arquivo' : 'Anexar guia assinada'}
+            <Icone nome="clipe" /> {rotuloEnvio}
           </span>
         </button>
       </div>
@@ -447,8 +471,8 @@ export function CampoGuiaAssinada({ r, onAnexar, bloco = false }: { r: Retirada;
 const tomCobertura = (dias: number) => (dias < COBERTURA_CRITICA ? 'critica' : dias < COBERTURA_BOA ? 'atencao' : 'boa')
 
 /** Dias de estoque que cada base aguenta pelo consumo de 90 dias. Linha tracejada = cobertura boa. */
-function GraficoCobertura() {
-  const max = Math.ceil(Math.max(...COBERTURA_BASES.map((p) => p.dias), COBERTURA_BOA) / 10) * 10
+function GraficoCobertura({ cobertura }: { cobertura: { base: CodigoBase; dias: number }[] }) {
+  const max = Math.ceil(Math.max(...cobertura.map((p) => p.dias), COBERTURA_BOA) / 10) * 10
   const alturaMeta = (COBERTURA_BOA / max) * 100
   return (
     <div className="grafico-v2 prazo">
@@ -461,7 +485,7 @@ function GraficoCobertura() {
         <span className="linha-meta" style={{ '--meta': String(alturaMeta / 100) } as CSSProperties}>
           <em>{COBERTURA_BOA} d</em>
         </span>
-        {COBERTURA_BASES.map((p, i) => (
+        {cobertura.map((p, i) => (
           <div key={p.base} className="coluna-prazo" title={`${nomeLocal(p.base)}: ${p.dias} dias`}>
             <motion.span
               className={tomCobertura(p.dias)}
@@ -474,33 +498,6 @@ function GraficoCobertura() {
           </div>
         ))}
       </div>
-    </div>
-  )
-}
-
-function caminhoLinha(valores: number[], largura: number, altura: number) {
-  const max = 90
-  return valores.map((v, i) => `${i ? 'L' : 'M'}${((i / (valores.length - 1)) * largura).toFixed(1)} ${(altura - (v / max) * altura).toFixed(1)}`).join(' ')
-}
-
-function GraficoLinhaV2() {
-  const pico = ENTREGAS.entregue.indexOf(Math.max(...ENTREGAS.entregue))
-  const px = (pico / (ENTREGAS.entregue.length - 1)) * 400
-  const py = 96 - (ENTREGAS.entregue[pico] / 90) * 96
-  return (
-    <div className="grafico-v2">
-      <div className="eixo-y" aria-hidden="true">
-        <span>140</span>
-        <span>110</span>
-        <span>80</span>
-        <span>50</span>
-      </div>
-      <svg className="linha-v2" viewBox="0 0 400 96" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 24H400M0 48H400M0 72H400" className="grade" />
-        <motion.path d={caminhoLinha(ENTREGAS.solicitado, 400, 96)} className="serie-b" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.6, duration: 1.4, ease: 'easeInOut' }} />
-        <motion.path d={caminhoLinha(ENTREGAS.entregue, 400, 96)} className="serie-a" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.5, duration: 1.4, ease: 'easeInOut' }} />
-        <motion.circle cx={px} cy={py} r="4" className="ponto-pico" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 1.8, ...MOLA }} />
-      </svg>
     </div>
   )
 }
@@ -530,14 +527,6 @@ function CartaoGrafico({
     <section className="vidro cartao-grafico" aria-label={titulo}>
       <div className="painel-cab">
         <h2>{titulo}</h2>
-        <div className="grupo-botoes">
-          <button type="button" className="botao-quadrado" aria-label={`Filtrar ${titulo.toLowerCase()}`}>
-            <Icone nome="filtro" />
-          </button>
-          <button type="button" className="botao-quadrado" aria-label={`Abrir ${titulo.toLowerCase()}`}>
-            <Icone nome="abrir" />
-          </button>
-        </div>
       </div>
       <div className="cartao-grafico-numeros">
         <div className="numero-grande">
@@ -562,13 +551,12 @@ function CartaoGrafico({
   )
 }
 
+/** Gráficos de baixo. Só a cobertura, calculada do saldo e do consumo de 90 dias; entregas volta com histórico suficiente. */
 export function CartoesGraficos() {
-  const temCobertura = COBERTURA_BASES.length > 0
-  const media = temCobertura ? COBERTURA_BASES.reduce((t, p) => t + p.dias, 0) / COBERTURA_BASES.length : 0
-  const boas = temCobertura ? Math.round((COBERTURA_BASES.filter((p) => p.dias >= COBERTURA_BOA).length / COBERTURA_BASES.length) * 100) : 0
-  const entregue = ENTREGAS.entregue.reduce((t, v) => t + v, 0)
-  const solicitado = ENTREGAS.solicitado.reduce((t, v) => t + v, 0)
-  const atendido = solicitado ? Math.round((entregue / solicitado) * 100) : 0
+  const { cobertura } = useDados()
+  const temCobertura = cobertura.length > 0
+  const media = temCobertura ? cobertura.reduce((t, p) => t + p.dias, 0) / cobertura.length : 0
+  const boas = temCobertura ? Math.round((cobertura.filter((p) => p.dias >= COBERTURA_BOA).length / cobertura.length) * 100) : 0
   return (
     <motion.div className="cartoes-graficos" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, ...MOLA }}>
       <CartaoGrafico titulo="Cobertura de estoque das bases" valor={media} casas={0} unidade="dias em média" rotulo={`Bases com ${COBERTURA_BOA} dias ou mais`} pct={boas} tom={temCobertura && boas < 60 ? 'alerta' : 'ok'}>
@@ -583,10 +571,7 @@ export function CartoesGraficos() {
             <i className="boa" /> Boa: {COBERTURA_BOA} dias ou mais
           </span>
         </div>
-        {temCobertura ? <GraficoCobertura /> : <p className="vazio-v2">A cobertura aparece depois do inventário das bases e das primeiras saídas.</p>}
-      </CartaoGrafico>
-      <CartaoGrafico titulo="Entregas às bases" valor={entregue} unidade="itens entregues" rotulo="Atendido" pct={atendido} tom="ok">
-        {ENTREGAS.entregue.length > 1 ? <GraficoLinhaV2 /> : <p className="vazio-v2">Nenhuma entrega às bases ainda.</p>}
+        {temCobertura ? <GraficoCobertura cobertura={cobertura} /> : <p className="vazio-v2">A cobertura aparece depois do inventário das bases e das primeiras saídas.</p>}
       </CartaoGrafico>
     </motion.div>
   )
@@ -714,6 +699,9 @@ type BaseJanela =
   | { tipo: 'historicoRetiradas'; matricula?: string }
   | { tipo: 'equipe'; id?: string; liberar?: CodigoBase; matricula?: string }
   | { tipo: 'resumoEquipe'; id: string }
+  | { tipo: 'novaSolicitacao'; base?: CodigoBase }
+  | { tipo: 'contagem'; codigo: CodigoLocal }
+  | { tipo: 'importarReservas' }
 export type ConteudoJanela = BaseJanela & { voltar?: ConteudoJanela }
 
 const TITULOS: Record<ConteudoGaveta['tipo'], string> = {
@@ -813,7 +801,8 @@ export function Gaveta({ conteudo, onFechar, ...acoes }: { conteudo: ConteudoGav
 }
 
 function LinhaLocal({ codigo, nome, indice, voltar, onAbrir }: { codigo: CodigoLocal; nome: string; indice: number; voltar: ConteudoGaveta; onAbrir: (c: ConteudoGaveta) => void }) {
-  const nivel = nivelDoLocal(estoqueDoLocal(codigo))
+  const { estoques } = useDados()
+  const nivel = nivelDoLocal(estoques[codigo] ?? [])
   return (
     <motion.button type="button" className="linha-simples" onClick={() => onAbrir({ tipo: 'local', codigo, voltar })} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: indice * 0.03 }}>
       <span className={`bloco-mini nivel-${nivel}${codigo === '211' ? ' geral' : ''}`} aria-hidden="true" />
@@ -826,9 +815,10 @@ function LinhaLocal({ codigo, nome, indice, voltar, onAbrir }: { codigo: CodigoL
 }
 
 function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solicitacoes, despachos, retiradas, equipes }: { conteudo: ConteudoGaveta } & AcoesGaveta) {
+  const { estoques, grupos, divergencias, colaboradores, reservas, contagens, poderes } = useDados()
   switch (conteudo.tipo) {
     case 'local': {
-      const linhas = estoqueDoLocal(conteudo.codigo)
+      const linhas = estoques[conteudo.codigo] ?? []
       const abaixo = linhas.filter((l) => nivelDoItem(l) === 'abaixo').length
       const proximo = linhas.filter((l) => nivelDoItem(l) === 'proximo').length
       const ordem: Record<NivelItem, number> = { abaixo: 0, proximo: 1, ok: 2 }
@@ -850,18 +840,19 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
             </div>
             <div>
               <span className="numero-medio">
-                <Contador valor={despachos.filter((d) => d.base === conteudo.codigo).length} />
+                <Contador valor={despachos.filter((d) => d.ativo && !d.recebidoPor && d.base === conteudo.codigo).length} />
               </span>
               <span className="sec">despachos a caminho</span>
             </div>
           </div>
+          <BotaoContagem codigo={conteudo.codigo} contagem={contagens.find((c) => c.local === conteudo.codigo)} pode={poderes.gestao || poderes.bases.includes(conteudo.codigo as CodigoBase)} onAmpliar={onAmpliar} />
           <div className="lista-estoque">
-            {ordenadas.length === 0 && <p className="vazio-v2">Sem inventário lançado neste local. Lance a contagem em Administração › Inventário.</p>}
+            {ordenadas.length === 0 && <p className="vazio-v2">Sem inventário lançado neste local. Lance a contagem de inventário.</p>}
             {ordenadas.map((l, i) => {
-              const pct = Math.min(100, Math.round((l.saldo / (l.minimo * 2)) * 100))
+              const pct = l.minimo > 0 ? Math.min(100, Math.round((l.saldo / (l.minimo * 2)) * 100)) : 100
               const nivel = nivelDoItem(l)
               return (
-                <motion.div key={l.codigo} className="linha-estoque" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.04, ...MOLA }}>
+                <motion.div key={l.codigo} className="linha-estoque" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(0.1 + i * 0.04, 0.6), ...MOLA }}>
                   <div className="linha-estoque-topo">
                     <span className="corta">{l.material}</span>
                     <span className={`saldo nivel-${nivel}`}>
@@ -870,9 +861,9 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
                   </div>
                   <div className="linha-estoque-base">
                     <span className="mono sec">{l.codigo}</span>
-                    <span className="sec">mínimo {l.minimo.toLocaleString('pt-BR')}</span>
+                    <span className="sec">{l.minimo > 0 ? `mínimo ${l.minimo.toLocaleString('pt-BR')}` : 'sem mínimo'}</span>
                   </div>
-                  <Trilho pct={pct} tom={TOM_NIVEL[nivel]} />
+                  {l.minimo > 0 && <Trilho pct={pct} tom={TOM_NIVEL[nivel]} />}
                 </motion.div>
               )
             })}
@@ -890,7 +881,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
               <LinhaLocal codigo="211" nome="Estoque central" indice={indice++} voltar={conteudo} onAbrir={onAbrir} />
             </div>
           </section>
-          {GRUPOS.map((g) => (
+          {grupos.map((g) => (
             <section key={g.id} className="grupo-lista">
               <h3>{g.rotulo}</h3>
               <div className="lista-simples">
@@ -909,12 +900,12 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
           <section className="grupo-lista">
             <h3>Para bases</h3>
             <div className="lista-simples">
-              {despachos.length === 0 && <p className="vazio-v2">Nenhum despacho para base em andamento.</p>}
+              {despachos.length === 0 && <p className="vazio-v2">Nenhum despacho para base nos últimos 90 dias.</p>}
               {despachos.map((d) => (
                 <div key={d.id} className="linha-cartao">
                   <div className="linha-estoque-topo">
                     <span className="mono">{d.numero}</span>
-                    <span className={`selo ${d.alerta ? 'alerta' : d.recebidoPor ? 'transito' : 'ok'}`}>{d.alerta ? 'Divergência' : d.recebidoPor ? 'Em conferência' : d.veiculo ? 'Em trânsito' : 'Carregando'}</span>
+                    <span className={`selo ${d.alerta ? 'alerta' : d.recebidoPor ? 'transito' : 'ok'}`}>{d.alerta ? 'Divergência' : d.recebidoPor ? 'Recebido' : 'Em trânsito'}</span>
                   </div>
                   <Rastreio despacho={d} />
                   <Trilho pct={d.conferido} tom={d.alerta ? 'alerta' : 'ok'} />
@@ -946,7 +937,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
                     </span>
                   </div>
                   <span className="sec peq">
-                    {colaborador(r.retiradoPor)?.nome ?? r.retiradoPor} · {r.local === '211' ? '211 Geral' : nomeLocal(r.local)} · {r.data} · {r.itens.length} {r.itens.length === 1 ? 'material' : 'materiais'}
+                    {colaborador(r.retiradoPor, colaboradores)?.nome ?? r.retiradoPorNome ?? r.retiradoPor} · {r.local === '211' ? '211 Geral' : nomeLocal(r.local)} · {r.data} · {r.itens.length} {r.itens.length === 1 ? 'material' : 'materiais'}
                   </span>
                   <div className="dupla-botoes">
                     <button type="button" className="botao-v2 claro baixo" onClick={() => onAmpliar({ tipo: 'retirada', retirada: r })}>
@@ -968,13 +959,20 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
       return (
         <>
           <p className="explica">Reserva é a carteira de material que a CEMIG autorizou retirar no 3256. Mostra o saldo que ainda pode ser retirado, não o que existe fisicamente lá.</p>
+          {poderes.importaReservas && (
+            <button type="button" className="botao-v2 baixo" onClick={() => onAmpliar({ tipo: 'importarReservas' })}>
+              <span className="botao-v2-texto">
+                <Icone nome="documento" /> Importar planilha do SAP
+              </span>
+            </button>
+          )}
           <div className="lista-simples">
-            {RESERVAS.length === 0 && <p className="vazio-v2">Nenhuma reserva CEMIG lançada.</p>}
-            {RESERVAS.map((r, i) => {
+            {reservas.length === 0 && <p className="vazio-v2">Nenhuma reserva CEMIG importada.</p>}
+            {reservas.map((r, i) => {
               const autorizado = r.itens.reduce((t, x) => t + x.autorizado, 0)
               const retirado = r.itens.reduce((t, x) => t + x.retirado, 0)
               const comSaldo = r.itens.filter((x) => saldoReserva(x) > 0).length
-              const pct = Math.round((retirado / autorizado) * 100)
+              const pct = autorizado ? Math.round((retirado / autorizado) * 100) : 0
               return (
                 <motion.button
                   key={r.numero}
@@ -983,14 +981,14 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
                   onClick={() => onAbrir({ tipo: 'reserva', numero: r.numero, voltar: conteudo })}
                   initial={{ opacity: 0, x: 16 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.04 }}
+                  transition={{ delay: Math.min(i * 0.04, 0.6) }}
                 >
                   <div className="linha-estoque-topo">
                     <span className="mono">{r.numero}</span>
                     <span className={`selo ${r.alerta ? 'alerta' : 'reserva'}`}>{r.alerta ? `Aberta há ${r.dias} dias` : 'Ativa'}</span>
                   </div>
                   <span className="sec peq">
-                    {comSaldo} de {r.itens.length} materiais com saldo a retirar · aprovada em {r.aberta}
+                    {comSaldo} de {r.itens.length} materiais com saldo a retirar · desde {r.aberta}
                   </span>
                   <div className="rotulo-trilho">
                     <span>Retirado</span>
@@ -1004,7 +1002,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
         </>
       )
     case 'reserva': {
-      const r = RESERVAS.find((x) => x.numero === conteudo.numero)
+      const r = reservas.find((x) => x.numero === conteudo.numero)
       if (!r) return <p className="vazio-v2">Reserva não encontrada. Volte e escolha outra.</p>
       return (
         <>
@@ -1032,7 +1030,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
             {r.itens.map((x, i) => {
               const saldo = saldoReserva(x)
               return (
-                <motion.div key={x.codigo} className="linha-estoque" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.04, ...MOLA }}>
+                <motion.div key={x.codigo} className="linha-estoque" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(0.1 + i * 0.04, 0.6), ...MOLA }}>
                   <div className="linha-estoque-topo">
                     <span className="corta">{x.material}</span>
                     <span className={saldo ? 'saldo' : 'saldo sec'}>
@@ -1045,7 +1043,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
                       autorizado {x.autorizado.toLocaleString('pt-BR')} · retirado {x.retirado.toLocaleString('pt-BR')}
                     </span>
                   </div>
-                  <Trilho pct={Math.round((x.retirado / x.autorizado) * 100)} />
+                  <Trilho pct={x.autorizado ? Math.round((x.retirado / x.autorizado) * 100) : 0} />
                 </motion.div>
               )
             })}
@@ -1056,9 +1054,9 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
     case 'divergencias':
       return (
         <div className="lista-simples">
-          {DIVERGENCIAS.length === 0 && <p className="vazio-v2">Nenhuma divergência aberta.</p>}
-          {DIVERGENCIAS.map((d, i) => (
-            <div key={i} className="linha-cartao">
+          {divergencias.length === 0 && <p className="vazio-v2">Nenhuma divergência aberta.</p>}
+          {divergencias.map((d) => (
+            <div key={d.id} className="linha-cartao">
               <div className="linha-estoque-topo">
                 <span className="corta">{d.material}</span>
                 <span className="selo alerta">{d.motivo}</span>
@@ -1071,19 +1069,39 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
         </div>
       )
     case 'solicitacoes':
-      return <GavetaSolicitacoes solicitacoes={solicitacoes} onAmpliar={onAmpliar} />
+      return <GavetaSolicitacoes solicitacoes={solicitacoes} onAmpliar={onAmpliar} podeCriar={poderes.bases.length > 0} />
     case 'equipes':
-      return <GavetaEquipes equipes={equipes} onAmpliar={onAmpliar} />
+      return <GavetaEquipes equipes={equipes} onAmpliar={onAmpliar} colaboradores={colaboradores} />
   }
 }
 
+/** Contagem de inventário do local: abre a janela da contagem (abrir, contar, aprovar). */
+function BotaoContagem({ codigo, contagem, pode, onAmpliar }: { codigo: CodigoLocal; contagem?: Contagem; pode: boolean; onAmpliar: (j: ConteudoJanela) => void }) {
+  if (!contagem && !pode) return null
+  return (
+    <button type="button" className="linha-simples" onClick={() => onAmpliar({ tipo: 'contagem', codigo })}>
+      <Icone nome="documento" />
+      <span className="corta">{contagem ? `Contagem ${contagem.codigo}` : 'Contagem de inventário'}</span>
+      {contagem && <span className={`selo ${contagem.situacao === 'enviada' ? 'atencao' : 'transito'}`}>{contagem.situacao === 'enviada' ? 'Aguardando aprovação' : 'Em contagem'}</span>}
+      <Icone nome="seguir" />
+    </button>
+  )
+}
+
 /** Fila de solicitações marcada pelo que o estoque de hoje consegue atender. */
-function GavetaSolicitacoes({ solicitacoes, onAmpliar }: { solicitacoes: Solicitacao[]; onAmpliar: (j: ConteudoJanela) => void }) {
+function GavetaSolicitacoes({ solicitacoes, onAmpliar, podeCriar }: { solicitacoes: Solicitacao[]; onAmpliar: (j: ConteudoJanela) => void; podeCriar: boolean }) {
   const [filtro, setFiltro] = useState<'todas' | Capacidade>('todas')
   const conta = (c: Capacidade) => solicitacoes.filter((s) => capacidade(s) === c).length
   const lista = filtro === 'todas' ? solicitacoes : solicitacoes.filter((s) => capacidade(s) === filtro)
   return (
     <>
+      {podeCriar && (
+        <button type="button" className="botao-v2 baixo" onClick={() => onAmpliar({ tipo: 'novaSolicitacao' })}>
+          <span className="botao-v2-texto">
+            <Icone nome="mais" /> Nova solicitação ao 211
+          </span>
+        </button>
+      )}
       <div className="chips-v2" role="group" aria-label="Filtrar pelo que dá para atender">
         <button type="button" className="chip-v2" aria-pressed={filtro === 'todas'} onClick={() => setFiltro('todas')}>
           Todas <span className="sec">{solicitacoes.length}</span>
@@ -1105,7 +1123,7 @@ function GavetaSolicitacoes({ solicitacoes, onAmpliar }: { solicitacoes: Solicit
                 <span>
                   {nomeLocal(s.base)} · <span className="mono sec">{s.numero}</span>
                 </span>
-                <span className={`selo ${SELO_CAPACIDADE[cap]}`}>{TEXTO_CAPACIDADE[cap]}</span>
+                {s.situacao === 'aprovada' ? <span className="selo ok">Separada</span> : <span className={`selo ${SELO_CAPACIDADE[cap]}`}>{TEXTO_CAPACIDADE[cap]}</span>}
               </div>
               <span className="estado">
                 <span className={`ponto ${TOM_SITUACAO[s.situacao]}`} />
@@ -1127,10 +1145,12 @@ function GavetaSolicitacoes({ solicitacoes, onAmpliar }: { solicitacoes: Solicit
 }
 
 /** Equipes que retiram material: no 211 Geral todas; nas bases, só nas liberadas. */
-function GavetaEquipes({ equipes, onAmpliar }: { equipes: Equipe[]; onAmpliar: (j: ConteudoJanela) => void }) {
+function GavetaEquipes({ equipes, onAmpliar, colaboradores }: { equipes: Equipe[]; onAmpliar: (j: ConteudoJanela) => void; colaboradores: Colaborador[] }) {
+  const navegar = useNavigate()
   const [busca, setBusca] = useState('')
   const termo = busca.trim().toLowerCase()
-  const lista = equipes.filter((e) => !termo || `${e.codigo} ${e.tipo} ${e.supervisor} ${e.placa} ${e.origem} ${nomeLocal(e.origem)} ${e.integrantes.map((m) => `${m} ${colaborador(m)?.nome ?? ''}`).join(' ')}`.toLowerCase().includes(termo))
+  const nome = (m: string) => colaborador(m, colaboradores)?.nome ?? m
+  const lista = equipes.filter((e) => !termo || `${e.codigo} ${e.tipo} ${e.supervisor} ${e.placa} ${e.origem ?? ''} ${e.origem ? nomeLocal(e.origem) : ''} ${e.integrantes.map((m) => `${m} ${nome(m)}`).join(' ')}`.toLowerCase().includes(termo))
   return (
     <>
       <p className="nota-v2">Todas as equipes retiram no 211 Geral. Nas bases, só nas liberadas. Equipe não consulta estoque.</p>
@@ -1139,9 +1159,10 @@ function GavetaEquipes({ equipes, onAmpliar }: { equipes: Equipe[]; onAmpliar: (
           <Icone nome="busca" />
           <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Equipe, nome, matrícula, placa ou base" aria-label="Buscar equipe" />
         </label>
-        <button type="button" className="botao-v2 baixo largura-auto" onClick={() => onAmpliar({ tipo: 'equipe' })}>
+        {/* Cadastro pela tela nova entra com a origem e a placa; até lá, o cadastro de equipes que já grava no banco. */}
+        <button type="button" className="botao-v2 baixo largura-auto" onClick={() => (RECURSOS.cadastroEquipe ? onAmpliar({ tipo: 'equipe' }) : navegar('/cadastros/equipes'))}>
           <span className="botao-v2-texto">
-            <Icone nome="mais" /> Nova equipe
+            <Icone nome="mais" /> {RECURSOS.cadastroEquipe ? 'Nova equipe' : 'Cadastro de equipes'}
           </span>
         </button>
       </div>
@@ -1154,9 +1175,10 @@ function GavetaEquipes({ equipes, onAmpliar }: { equipes: Equipe[]; onAmpliar: (
               </span>
               <span className="selo neutro">{e.supervisor}</span>
             </div>
-            <span className="sec peq">{e.integrantes.map((m) => colaborador(m)?.nome ?? m).join(', ')}</span>
+            <span className="sec peq">{e.integrantes.length ? e.integrantes.map(nome).join(', ') : 'Sem integrantes vinculados'}</span>
             <span className="sec peq">
-              <span className="mono">{e.placa}</span> · origem {nomeLocal(e.origem)} · retira em {e.bases.length >= 11 ? 'todas as bases' : `${e.bases.join(', ')}`} + 211 Geral
+              <span className="mono">{e.placa || 'sem placa'}</span>
+              {e.origem ? ` · origem ${nomeLocal(e.origem)}` : ''} · retira em {e.bases.length >= 11 ? 'todas as bases' : e.bases.length ? e.bases.join(', ') : 'nenhuma base'} + 211 Geral
             </span>
           </motion.button>
         ))}

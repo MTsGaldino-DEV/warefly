@@ -1,3 +1,7 @@
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
 import * as XLSX from 'xlsx'
 
@@ -43,4 +47,12 @@ export function xlsx(nome: string, linhas: unknown[][]) {
   XLSX.utils.book_append_sheet(livro, XLSX.utils.aoa_to_sheet(linhas), 'Planilha')
   const buffer = XLSX.write(livro, { type: 'buffer', bookType: 'xlsx' }) as Buffer
   return { name: nome, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer }
+}
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const PROJETO = /^project_id\s*=\s*"([^"]+)"/m.exec(readFileSync(path.join(RAIZ, 'supabase', 'config.toml'), 'utf8'))?.[1]
+
+/** Roda SQL no banco local como postgres e devolve a saída (uma coluna por linha, sem cabeçalho). */
+export function sql(comando: string): string {
+  return execSync(`docker exec -i supabase_db_${PROJETO} psql -v ON_ERROR_STOP=1 -U postgres -q -t -A`, { input: comando }).toString().trim()
 }

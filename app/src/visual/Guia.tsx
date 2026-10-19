@@ -3,7 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Simbolo } from '../components/ui'
 import './guia.css'
-import { colaborador, emCaixas, nomeLocal, type Despacho, type Equipe, type Retirada } from './exemplo'
+import { useDados } from './DadosArmazem'
+import { colaborador, emCaixas, nomeLocal, type Despacho, type Equipe, type Retirada } from './modelo'
 
 /** O que vai para o papel: a guia de um despacho para base ou o termo de uma retirada no balcão. */
 export type DocumentoGuia = { tipo: 'despacho'; despacho: Despacho } | { tipo: 'retirada'; retirada: Retirada }
@@ -171,16 +172,18 @@ function CorpoDespacho({ d, responsavel }: { d: Despacho; responsavel?: string }
 }
 
 function CorpoRetirada({ r, equipe }: { r: Retirada; equipe?: Equipe }) {
-  const pessoa = colaborador(r.retiradoPor)
+  const { colaboradores } = useDados()
+  const pessoa = colaborador(r.retiradoPor, colaboradores)
+  const nome = pessoa?.nome ?? r.retiradoPorNome
   const local = r.local === '211' ? '211 Geral' : `${r.local} · ${nomeLocal(r.local)}`
   return (
     <>
-      <Rota destino={pessoa?.nome ?? `Matrícula ${r.retiradoPor}`} detalhe={`${equipe ? `${equipe.codigo} · ${equipe.tipo}` : 'Equipe não informada'} · retirado em ${local}`} />
+      <Rota destino={nome ?? `Matrícula ${r.retiradoPor}`} detalhe={`${equipe ? `${equipe.codigo} · ${equipe.tipo}` : 'Equipe não informada'} · retirado em ${local}`} />
       <dl className="guia-dados">
         <div>
           <dt>Retirado por</dt>
           <dd>
-            {pessoa?.nome ?? '—'} <span className="mono">({r.retiradoPor})</span>
+            {nome ?? '—'} {r.retiradoPor && <span className="mono">({r.retiradoPor})</span>}
           </dd>
         </div>
         <div>
