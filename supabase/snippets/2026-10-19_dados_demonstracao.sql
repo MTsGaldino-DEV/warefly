@@ -98,6 +98,29 @@ select demo.a(v.c), demo.u(v.k), v.f::public.funcao_atribuicao
                ('SMS', 'elton', 'responsavel'), ('SJE', 'elton', 'responsavel'), ('SEF', 'elton', 'responsavel'),
                ('SMS', 'elton', 'supervisor'), ('SJE', 'elton', 'supervisor'), ('SEF', 'elton', 'supervisor')) as v (c, k, f);
 
+-- Grupos dos supervisores e o da moto, se o banco foi zerado (o remoto de 15/10 não tem).
+insert into public.grupos (nome, tipo_equipe, chave_planilha)
+select v.nome, v.tipo::public.tipo_equipe, v.chave
+  from (values ('Pedro', 'multifuncional', 'Pedro'), ('Vinícius', 'multifuncional', 'Vinicius'),
+               ('Victor', 'multifuncional', 'Victor'), ('Elton', 'multifuncional', 'Elton'),
+               ('Kesia', 'moto', 'Kesia')) as v (nome, tipo, chave)
+ where not exists (select 1 from public.grupos g where g.nome = v.nome);
+insert into public.grupo_locais (grupo_id, almox_id)
+select g.id, a.id
+  from (values ('Pedro', '211'), ('Pedro', 'ITN'), ('Pedro', 'TRM'),
+               ('Vinícius', '211'), ('Vinícius', 'RSP'), ('Vinícius', 'AIM'), ('Vinícius', 'CPN'),
+               ('Victor', '211'), ('Victor', 'MNT'), ('Victor', 'ITB'), ('Victor', 'CRC'),
+               ('Elton', '211'), ('Elton', 'SMS'), ('Elton', 'SJE'), ('Elton', 'SEF')) as v (grupo, codigo)
+  join public.grupos g on g.nome = v.grupo
+  join public.almoxarifados a on a.codigo = v.codigo
+ where not exists (select 1 from public.grupo_locais x where x.grupo_id = g.id and x.almox_id = a.id);
+insert into public.grupo_locais (grupo_id, almox_id)
+select g.id, a.id
+  from public.grupos g
+  join public.almoxarifados a on a.codigo = '211' or a.tipo = 'base'
+ where g.nome = 'Kesia'
+   and not exists (select 1 from public.grupo_locais x where x.grupo_id = g.id and x.almox_id = a.id);
+
 update public.grupos set supervisor_id = demo.u('vinicius') where nome = 'Vinícius';
 update public.grupos set supervisor_id = demo.u('victor') where nome = 'Victor';
 update public.grupos set supervisor_id = demo.u('pedro') where nome = 'Pedro';
