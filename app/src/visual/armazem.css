@@ -238,6 +238,8 @@
 .quadro-icone.alerta { background: var(--st-alerta-fundo); color: var(--st-alerta-texto); }
 .cartao-v2-titulo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-1); }
 .cartao-v2-titulo .nome { font-size: var(--tam-peq); font-weight: var(--peso-medio); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Número do documento (DSP-AAAA-NNNNN) não quebra no meio. */
+.cartao-v2-titulo .estado .mono { white-space: nowrap; }
 .estado { display: flex; align-items: center; gap: var(--esp-3); font-size: 0.72rem; color: var(--texto-2); }
 .cartao-v2-corpo { overflow: hidden; }
 .conteudo-corpo { display: flex; flex-direction: column; gap: var(--esp-6); padding: 0 var(--esp-7) var(--esp-7); }

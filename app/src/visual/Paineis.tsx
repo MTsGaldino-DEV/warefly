@@ -345,9 +345,9 @@ function CartaoRetirada({
           <span className="nome">
             {pessoa?.nome ?? r.retiradoPorNome ?? `Mat. ${r.retiradoPor}`} · <span className="sec">{equipe?.codigo ?? '—'}</span>
           </span>
-          <span className="estado">
+          <span className="estado" title={`Retirada em ${r.data}`}>
             <span className="ponto atencao" />
-            <span className="mono">{r.numero}</span> · {r.local === '211' ? '211' : r.local} · {r.data.slice(0, 5)} {r.data.slice(11)}
+            <span className="mono">{r.numero}</span> · {r.local}
           </span>
         </div>
         <button type="button" className="botao-quadrado" aria-label={aberto ? 'Recolher' : 'Expandir'} aria-expanded={aberto} onClick={alternar}>
