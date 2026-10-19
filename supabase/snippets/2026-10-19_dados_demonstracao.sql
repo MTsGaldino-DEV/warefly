@@ -273,6 +273,24 @@ select rpc_salvar_contagem(c.id, demo.itens('[["99000001",5],["99000003",25]]', 
 reset role;
 
 -- ---------------------------------------------------------------------
+-- Mínimos: estoque mínimo dos locais (cores do mapa) e kit do carro
+-- 211: haste abaixo do mínimo, armação perto; AIM: fita abaixo; MNT: disjuntor perto.
+-- ---------------------------------------------------------------------
+select demo.como('carlos');
+select rpc_definir_minimos_local(demo.a('211'), demo.itens('[["99000001",50],["99000005",80],["99000009",100]]', 'qtd'));
+select rpc_definir_minimos_local(demo.a('RSP'), demo.itens('[["99000001",8],["99000002",100],["99000003",40]]', 'qtd'));
+select rpc_definir_minimos_local(demo.a('AIM'), demo.itens('[["99000001",10],["99000003",20],["99000005",2]]', 'qtd'));
+select rpc_definir_minimos_local(demo.a('MNT'), demo.itens('[["99000004",100],["99000008",14]]', 'qtd'));
+select rpc_definir_kit_minimo('moto', demo.itens('[["99000001",2],["99000002",20],["99000003",10]]', 'qtd'));
+select rpc_definir_kit_minimo('multifuncional', demo.itens('[["99000001",3],["99000003",15],["99000004",50],["99000008",4]]', 'qtd'));
+reset role;
+
+-- Retirada no balcão do 211: Vinícius leva para Aimorés (guia ainda por anexar).
+select demo.como('gestao');
+select rpc_retirada_balcao(demo.a('AIM'), demo.u('vinicius'), demo.itens('[["99000001",10]]', 'qtd'), 'Levou na caminhonete do supervisor');
+reset role;
+
+-- ---------------------------------------------------------------------
 -- Reservas CEMIG (como viriam da planilha do SAP)
 -- ---------------------------------------------------------------------
 select demo.como('carlos');

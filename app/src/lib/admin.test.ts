@@ -3,13 +3,13 @@ import { ABAS_ADMIN, abasVisiveis, AUTOMACOES, ROTA_ADMIN } from './admin'
 
 describe('administração', () => {
   it('sub-abas ficam dentro de /admin', () => {
-    expect(ABAS_ADMIN.map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Automações', 'Sobre'])
+    expect(ABAS_ADMIN.map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Mínimos', 'Automações', 'Sobre'])
     for (const aba of ABAS_ADMIN) expect(aba.para.startsWith(`${ROTA_ADMIN}/`)).toBe(true)
   })
 
-  it('admin vê tudo; gestora inventário, logs e motivos; os demais, nada', () => {
-    expect(abasVisiveis({ ehAdmin: true, ehGestora: false }).map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Automações', 'Sobre'])
-    expect(abasVisiveis({ ehAdmin: false, ehGestora: true }).map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos'])
+  it('admin vê tudo; gestora inventário, logs, motivos e mínimos; os demais, nada', () => {
+    expect(abasVisiveis({ ehAdmin: true, ehGestora: false }).map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Mínimos', 'Automações', 'Sobre'])
+    expect(abasVisiveis({ ehAdmin: false, ehGestora: true }).map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Mínimos'])
     expect(abasVisiveis({ ehAdmin: false, ehGestora: false })).toEqual([])
   })
 

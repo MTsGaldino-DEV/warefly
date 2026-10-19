@@ -1124,6 +1124,7 @@ function GavetaSolicitacoes({ solicitacoes, onAmpliar, podeCriar }: { solicitaco
 /** Equipes que retiram material: no 211 Geral todas; nas bases, só nas liberadas. */
 function GavetaEquipes({ equipes, onAmpliar, colaboradores }: { equipes: Equipe[]; onAmpliar: (j: ConteudoJanela) => void; colaboradores: Colaborador[] }) {
   const navegar = useNavigate()
+  const { poderes } = useDados()
   const [busca, setBusca] = useState('')
   const termo = busca.trim().toLowerCase()
   const nome = (m: string) => colaborador(m, colaboradores)?.nome ?? m
@@ -1137,11 +1138,13 @@ function GavetaEquipes({ equipes, onAmpliar, colaboradores }: { equipes: Equipe[
           <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Equipe, nome, matrícula, placa ou base" aria-label="Buscar equipe" />
         </label>
         {/* Cadastro pela tela nova entra com a origem e a placa; até lá, o cadastro de equipes que já grava no banco. */}
-        <button type="button" className="botao-v2 baixo largura-auto" onClick={() => (RECURSOS.cadastroEquipe ? onAmpliar({ tipo: 'equipe' }) : navegar('/cadastros/equipes'))}>
-          <span className="botao-v2-texto">
-            <Icone nome="mais" /> {RECURSOS.cadastroEquipe ? 'Nova equipe' : 'Cadastro de equipes'}
-          </span>
-        </button>
+        {poderes.gestao && (
+          <button type="button" className="botao-v2 baixo largura-auto" onClick={() => (RECURSOS.cadastroEquipe ? onAmpliar({ tipo: 'equipe' }) : navegar('/cadastros/equipes'))}>
+            <span className="botao-v2-texto">
+              <Icone nome="mais" /> {RECURSOS.cadastroEquipe ? 'Nova equipe' : 'Cadastro de equipes'}
+            </span>
+          </button>
+        )}
       </div>
       <div className="lista-simples">
         {lista.map((e, i) => (

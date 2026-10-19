@@ -8,7 +8,8 @@
 -- Fica:  locais, unidades, configurações, motivos padrão, grupos dos
 --        supervisores (sem supervisor definido) e os admins reais.
 -- Sai:   toda a operação (solicitações, despachos, retiradas, ajustes,
---        movimentações, divergências, guias, fotos, contagens, reservas),
+--        movimentações, divergências, guias, fotos, contagens, reservas,
+--        mínimos e kit do carro),
 --        o log de eventos, materiais, equipes, os usuários de
 --        demonstração (@warefly.test, inclusive o admin de exemplo) e os
 --        demais usuários que não são admin. A numeração SOL-/DSP-/INV-
@@ -54,6 +55,9 @@ truncate table
   public.ajustes,
   public.reserva_itens,
   public.reservas,
+  public.kit_minimo,
+  public.equipe_minimos,
+  public.minimos_local,
   public.equipe_membros,
   public.equipe_locais,
   public.equipes,

@@ -92,8 +92,8 @@ const SOL: Solicitacao = {
 }
 
 describe('recursos ligados ao banco', () => {
-  it('reservas e despacho avulso têm banco; seriais, kit mínimo e cadastro de equipe na tela nova ainda não', () => {
-    expect(RECURSOS).toEqual({ reservas: true, seriais: false, kitMinimo: false, cadastroEquipe: false, despachoAvulso: true })
+  it('tudo tem banco, menos o leitor de seriais de medidor', () => {
+    expect(RECURSOS).toEqual({ reservas: true, seriais: false, kitMinimo: true, cadastroEquipe: true, despachoAvulso: true })
   })
   it('kit mínimo vazio e sem caixas de medidor: nada é inventado', () => {
     expect(KIT_VAZIO).toEqual({ Moto: [], 'Moto/Multifuncional': [] })

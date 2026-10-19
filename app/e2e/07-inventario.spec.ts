@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { abrirConta, entrar } from './apoio'
 
-// Carlos é o responsável do 211 (gestora do almoxarifado): vê Inventário, Logs e Motivos na Administração.
+// Carlos é o responsável do 211 (gestora do almoxarifado): vê Inventário, Logs, Motivos e Mínimos na Administração.
 
 test('gestora lança o saldo inicial de uma base com material cadastrado na hora', async ({ page }) => {
   await entrar(page, 'carlos')
@@ -9,7 +9,7 @@ test('gestora lança o saldo inicial de uma base com material cadastrado na hora
   await page.getByRole('button', { name: 'Administração' }).click()
   await expect(page).toHaveURL(/\/admin\/inventario$/)
   const abas = page.getByRole('navigation', { name: 'Administração' }).getByRole('link')
-  await expect(abas).toHaveText(['Inventário', 'Logs', 'Motivos'])
+  await expect(abas).toHaveText(['Inventário', 'Logs', 'Motivos', 'Mínimos'])
 
   await page.getByLabel('Local', { exact: true }).selectOption({ label: 'AIM · Aimorés' })
   await expect(page.getByText('Saldo inicial (implantação)')).toBeVisible()

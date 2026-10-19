@@ -25,6 +25,8 @@ import {
   type Grupo,
   type ItemEvento,
   type ItemSolicitacao,
+  type KitPorTipo,
+  type MinimoCarro,
   type Reserva,
   type Retirada,
   type Separado,
@@ -68,6 +70,7 @@ export type RemessaLinha = {
   remessa_itens: { material_id: string; qtd_enviada: number; qtd_recebida: number | null; materiais: MaterialLinha }[]
   guias_assinadas: GuiaLinha[]
   remessa_fotos?: { caminho: string; enviada_em: string; enviada_por: string }[]
+  portador_id?: string | null
 }
 export type SaidaLinha = {
   id: string
@@ -83,7 +86,23 @@ export type SaidaLinha = {
   saida_itens: { material_id: string; quantidade: number; materiais: MaterialLinha }[]
   guias_assinadas: GuiaLinha[]
 }
-export type EquipeLinha = { id: string; nome: string; frota: string | null; grupo_id: string | null; origem_id: string | null; equipe_locais: { almox_id: string }[] }
+/** Mínimo de um material num local (minimos_local). */
+export type MinimoLocalLinha = { almox_id: string; material_id: string; qtd: number; materiais: MaterialLinha }
+/** Kit do carro por tipo (kit_minimo) e ajuste por equipe (equipe_minimos). */
+export type KitLinha = { tipo: string; qtd: number; materiais: MaterialLinha }
+export type MinimoEquipeLinha = { equipe_id: string; qtd: number; materiais: MaterialLinha }
+
+const paraMinimo = (qtd: number, m: MaterialLinha): MinimoCarro => ({ material: m?.descricao ?? '', codigo: m?.codigo_sap ?? '', unidade: m?.unidade ?? '', minimo: Number(qtd) })
+
+/** Kit mínimo do carro por tipo de equipe. */
+export function montarKit(linhas: KitLinha[]): KitPorTipo {
+  const kit: KitPorTipo = { Moto: [], 'Moto/Multifuncional': [] }
+  for (const l of linhas) kit[l.tipo === 'moto' ? 'Moto' : 'Moto/Multifuncional'].push(paraMinimo(l.qtd, l.materiais))
+  for (const lista of Object.values(kit)) lista.sort((a, b) => a.material.localeCompare(b.material, 'pt-BR'))
+  return kit
+}
+
+export type EquipeLinha = { id: string; nome: string; frota: string | null; grupo_id: string | null; origem_id: string | null; codigo_zeus?: number | null; equipe_locais: { almox_id: string }[] }
 export type ColaboradorLinha = { id: string | null; nome: string | null; matricula: string | null; equipe_id: string | null; ativo: boolean | null }
 export type DivergenciaLinha = {
   remessa_item_id: string | null
@@ -158,14 +177,22 @@ export function montarGrupos(linhas: GrupoLinha[], codigoDe: CodigoPorId): Grupo
   return grupos
 }
 
-/** Saldo por local. Material com saldo zero não aparece. Mínimo ainda não é cadastrado: fica 0. */
-export function montarEstoques(linhas: SaldoLinha[]): Estoques {
+/** Saldo por local com o mínimo cadastrado. Material com saldo zero só aparece se tiver mínimo (fica abaixo). */
+export function montarEstoques(linhas: SaldoLinha[], minimos: MinimoLocalLinha[] = [], codigoDe: CodigoPorId = new Map()): Estoques {
   const estoques: Estoques = {}
   for (const l of linhas) {
     const local = l.almox_codigo ?? ''
     const saldo = Number(l.saldo ?? 0)
     if (!ehCodigoLocal(local) || !saldo || !l.codigo_sap) continue
     ;(estoques[local] ??= []).push({ materialId: l.material_id ?? undefined, material: l.descricao ?? l.codigo_sap, codigo: l.codigo_sap, unidade: l.unidade ?? '', saldo, minimo: 0 })
+  }
+  for (const m of minimos) {
+    const local = codigoDe.get(m.almox_id) ?? ''
+    if (!ehCodigoLocal(local) || !m.materiais) continue
+    const lista = (estoques[local] ??= [])
+    const linha = lista.find((l) => l.codigo === m.materiais?.codigo_sap)
+    if (linha) linha.minimo = Number(m.qtd)
+    else lista.push({ materialId: m.material_id, material: m.materiais.descricao, codigo: m.materiais.codigo_sap, unidade: m.materiais.unidade, saldo: 0, minimo: Number(m.qtd) })
   }
   for (const lista of Object.values(estoques)) lista?.sort((a, b) => a.material.localeCompare(b.material, 'pt-BR'))
   return estoques
@@ -267,12 +294,15 @@ export function montarDespachos(linhas: RemessaLinha[], codigoDe: CodigoPorId, n
     const base = codigoDe.get(r.destino_id) ?? ''
     if (!ehCodigoBase(base)) continue
     const recebido = !!r.data_recebimento
+    const guia = guiaMaisRecente(r.guias_assinadas, nomes)
+    // Retirada no balcão: já está na base; fica no painel só até a guia assinada entrar.
+    const balcao = !!r.portador_id
     lista.push({
       id: r.id,
       numero: numeroDoc(r.codigo, 'REM', r.numero),
       base,
       solicitacao: r.pedidos ? numeroDoc(r.pedidos.codigo, 'PED', r.pedidos.numero) : '',
-      situacao: SITUACAO_REMESSA[r.status] ?? r.status,
+      situacao: balcao ? (guia ? 'Retirado no balcão' : 'Balcão · falta guia') : (SITUACAO_REMESSA[r.status] ?? r.status),
       conferido: recebido ? 100 : 0,
       saida: dataHora(r.enviado_em),
       enviadoPor: nomes.get(r.enviado_por) ?? '—',
@@ -288,8 +318,9 @@ export function montarDespachos(linhas: RemessaLinha[], codigoDe: CodigoPorId, n
         recebido: i.qtd_recebida === null ? undefined : Number(i.qtd_recebida),
       })),
       alerta: r.status === 'com_divergencia',
-      ativo: r.status === 'em_transito' || r.status === 'com_divergencia',
-      guiaAssinada: guiaMaisRecente(r.guias_assinadas, nomes),
+      ativo: r.status === 'em_transito' || r.status === 'com_divergencia' || (balcao && !guia),
+      guiaAssinada: guia,
+      ...(balcao ? { portador: r.conferido_por_nome ?? '—' } : {}),
       fotos: [...(r.remessa_fotos ?? [])]
         .sort((a, b) => a.enviada_em.localeCompare(b.enviada_em))
         .map((f) => ({ caminho: f.caminho, enviadaEm: dataHora(f.enviada_em), enviadaPor: nomes.get(f.enviada_por) ?? '—' })),
@@ -333,13 +364,14 @@ export function montarColaboradores(linhas: ColaboradorLinha[], equipes: EquipeL
 }
 
 /** Equipes ativas no formato da tela. Código = descrição da equipe; placa = frota. */
-export function montarEquipes(linhas: EquipeLinha[], grupos: GrupoLinha[], colaboradores: ColaboradorLinha[], codigoDe: CodigoPorId): Equipe[] {
+export function montarEquipes(linhas: EquipeLinha[], grupos: GrupoLinha[], colaboradores: ColaboradorLinha[], codigoDe: CodigoPorId, minimos: MinimoEquipeLinha[] = []): Equipe[] {
   return linhas
     .map((e): Equipe => {
       const g = grupos.find((x) => x.id === e.grupo_id)
       const origem = e.origem_id ? (codigoDe.get(e.origem_id) ?? '') : ''
       return {
         id: e.id,
+        ...(e.codigo_zeus ? { zeus: e.codigo_zeus } : {}),
         codigo: e.nome,
         tipo: g?.tipo_equipe === 'moto' ? 'Moto' : 'Moto/Multifuncional',
         supervisor: g?.nome ?? '—',
@@ -347,6 +379,7 @@ export function montarEquipes(linhas: EquipeLinha[], grupos: GrupoLinha[], colab
         bases: e.equipe_locais.map((l) => codigoDe.get(l.almox_id) ?? '').filter(ehCodigoBase),
         placa: e.frota ?? '',
         origem: ehCodigoLocal(origem) ? origem : null,
+        ...(minimos.some((m) => m.equipe_id === e.id) ? { ajustesMinimo: minimos.filter((m) => m.equipe_id === e.id).map((m) => paraMinimo(m.qtd, m.materiais)) } : {}),
       }
     })
     .sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR'))

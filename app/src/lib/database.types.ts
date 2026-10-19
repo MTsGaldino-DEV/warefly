@@ -782,6 +782,73 @@ export type Database = {
           },
         ]
       }
+      equipe_minimos: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          equipe_id: string
+          material_id: string
+          qtd: number
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          equipe_id: string
+          material_id: string
+          qtd: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          equipe_id?: string
+          material_id?: string
+          qtd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipe_minimos_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_minimos_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_minimos_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_minimos_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "equipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_minimos_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "v_equipes_membros"
+            referencedColumns: ["equipe_id"]
+          },
+          {
+            foreignKeyName: "equipe_minimos_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiais"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       equipes: {
         Row: {
           ativa: boolean
@@ -1116,6 +1183,59 @@ export type Database = {
           },
         ]
       }
+      kit_minimo: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          material_id: string
+          qtd: number
+          tipo: Database["public"]["Enums"]["tipo_equipe"]
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          material_id: string
+          qtd: number
+          tipo: Database["public"]["Enums"]["tipo_equipe"]
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          material_id?: string
+          qtd?: number
+          tipo?: Database["public"]["Enums"]["tipo_equipe"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kit_minimo_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kit_minimo_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kit_minimo_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kit_minimo_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiais"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       materiais: {
         Row: {
           ativo: boolean
@@ -1151,6 +1271,66 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "unidades"
             referencedColumns: ["codigo"]
+          },
+        ]
+      }
+      minimos_local: {
+        Row: {
+          almox_id: string
+          atualizado_em: string
+          atualizado_por: string | null
+          material_id: string
+          qtd: number
+        }
+        Insert: {
+          almox_id: string
+          atualizado_em?: string
+          atualizado_por?: string | null
+          material_id: string
+          qtd: number
+        }
+        Update: {
+          almox_id?: string
+          atualizado_em?: string
+          atualizado_por?: string | null
+          material_id?: string
+          qtd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minimos_local_almox_id_fkey"
+            columns: ["almox_id"]
+            isOneToOne: false
+            referencedRelation: "almoxarifados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minimos_local_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minimos_local_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minimos_local_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minimos_local_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiais"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1697,6 +1877,7 @@ export type Database = {
           observacao: string | null
           origem_id: string
           pedido_id: string | null
+          portador_id: string | null
           recebido_registrado_em: string | null
           recebido_registrado_por: string | null
           remessa_ref_id: string | null
@@ -1720,6 +1901,7 @@ export type Database = {
           observacao?: string | null
           origem_id: string
           pedido_id?: string | null
+          portador_id?: string | null
           recebido_registrado_em?: string | null
           recebido_registrado_por?: string | null
           remessa_ref_id?: string | null
@@ -1743,6 +1925,7 @@ export type Database = {
           observacao?: string | null
           origem_id?: string
           pedido_id?: string | null
+          portador_id?: string | null
           recebido_registrado_em?: string | null
           recebido_registrado_por?: string | null
           remessa_ref_id?: string | null
@@ -1799,6 +1982,27 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "v_pedido_resumo"
             referencedColumns: ["pedido_id"]
+          },
+          {
+            foreignKeyName: "remessas_portador_id_fkey"
+            columns: ["portador_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "remessas_portador_id_fkey"
+            columns: ["portador_id"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "remessas_portador_id_fkey"
+            columns: ["portador_id"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "remessas_recebido_registrado_por_fkey"
@@ -2562,6 +2766,14 @@ export type Database = {
         Returns: boolean
       }
       fn_pode_ver_remessa: { Args: { p_remessa_id: string }; Returns: boolean }
+      fn_portadores: {
+        Args: { p_base_id: string }
+        Returns: {
+          id: string
+          matricula: string
+          nome: string
+        }[]
+      }
       fn_redefine_acesso: { Args: { p_usuario: string }; Returns: boolean }
       fn_separado_211: {
         Args: never
@@ -2645,9 +2857,24 @@ export type Database = {
         }
         Returns: string
       }
+      rpc_definir_kit_minimo: {
+        Args: {
+          p_itens: Json
+          p_tipo: Database["public"]["Enums"]["tipo_equipe"]
+        }
+        Returns: number
+      }
       rpc_definir_locais_equipe: {
         Args: { p_equipe_id: string; p_locais: string[] }
         Returns: undefined
+      }
+      rpc_definir_minimos_equipe: {
+        Args: { p_equipe_id: string; p_itens: Json }
+        Returns: number
+      }
+      rpc_definir_minimos_local: {
+        Args: { p_almox_id: string; p_itens: Json }
+        Returns: number
       }
       rpc_definir_operador_base_grupo: {
         Args: { p_grupo_id: string; p_operador_id: string }
@@ -2776,6 +3003,16 @@ export type Database = {
         }
         Returns: string
       }
+      rpc_retirada_balcao: {
+        Args: {
+          p_destino_id: string
+          p_id?: string
+          p_itens: Json
+          p_observacao?: string
+          p_portador_id: string
+        }
+        Returns: string
+      }
       rpc_salvar_colaborador: {
         Args: {
           p_ativo?: boolean
@@ -2805,6 +3042,19 @@ export type Database = {
           p_integrantes: string
           p_locais?: string[]
           p_nome: string
+        }
+        Returns: string
+      }
+      rpc_salvar_equipe_tela: {
+        Args: {
+          p_codigo_zeus: number
+          p_frota: string
+          p_grupo_id: string
+          p_id?: string
+          p_locais: string[]
+          p_matriculas: string[]
+          p_nome: string
+          p_origem_id: string
         }
         Returns: string
       }

@@ -233,6 +233,7 @@ function Inicio() {
             onGerar={gerarDespacho}
             onCriarRetirada={criarRetirada}
             onCriarDespacho={criarDespacho}
+            onSalvarEquipe={dados.salvarEquipe}
             equipes={equipes}
             responsavel={responsavel}
           />

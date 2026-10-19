@@ -7,6 +7,7 @@ import { Aviso, Carregando, Marca } from './components/ui'
 import { Administracao } from './pages/admin/Administracao'
 import { Inventario } from './pages/admin/Inventario'
 import { Logs } from './pages/admin/Logs'
+import { Minimos } from './pages/admin/Minimos'
 import { AdminAlmoxarifados } from './pages/admin/Almoxarifados'
 import { Automacoes } from './pages/admin/Automacoes'
 import { ImportarMateriais } from './pages/admin/ImportarMateriais'
@@ -77,6 +78,7 @@ export default function App() {
                 <Route path="inventario" element={<Inventario />} />
                 <Route path="logs" element={<Logs />} />
                 <Route path="motivos" element={<MotivosReducao />} />
+                <Route path="minimos" element={<Minimos />} />
                 <Route path="automacoes" element={<Automacoes />} />
                 <Route path="automacoes/requisicao-material" element={<RequisicaoMaterial />} />
                 <Route path="sobre" element={<Sobre />} />

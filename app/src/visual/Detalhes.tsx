@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useDragControls, useMotionValue } from 'motion
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { mensagemErro } from '../lib/erros'
-import { useDados, type Analise, type NovaRetirada, type NovoDespacho } from './DadosArmazem'
+import { useDados, type Analise, type NovaRetirada, type NovoDespacho, type Portador } from './DadosArmazem'
 import { decisaoDe } from './dados'
 import {
   aCaminho,
@@ -598,16 +598,23 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
 function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho }) {
   const { solicitacoes } = useDados()
   const solicitacao = solicitacoes.find((s) => s.numero === d.solicitacao)
-  const etapas: { titulo: string; texto: string; estado: 'feito' | 'atual' | 'pendente' | 'alerta' }[] = [
-    { titulo: 'Solicitação aprovada', texto: d.solicitacao || 'Despacho sem solicitação', estado: 'feito' },
-    { titulo: 'Despachado', texto: `${d.saida} · ${d.enviadoPor}${d.veiculo ? ` · ${d.veiculo}` : ''}`, estado: 'feito' },
-    { titulo: 'Recebido na base', texto: d.recebidoPor ? `${d.recebidoEm} · ${d.recebidoPor}` : 'Aguardando chegada', estado: d.recebidoPor ? 'feito' : 'atual' },
-    {
-      titulo: 'Conferência',
-      texto: d.alerta ? `${d.conferido}% · com divergência` : d.recebidoPor ? `${d.conferido}% conferido` : 'Depois do recebimento',
-      estado: d.alerta ? 'alerta' : d.conferido >= 100 ? 'feito' : d.recebidoPor ? 'atual' : 'pendente',
-    },
-  ]
+  const etapas: { titulo: string; texto: string; estado: 'feito' | 'atual' | 'pendente' | 'alerta' }[] = d.portador
+    ? [
+        { titulo: 'Retirado no balcão', texto: `${d.saida} · ${d.portador} levou`, estado: 'feito' },
+        { titulo: 'Lançado', texto: d.enviadoPor, estado: 'feito' },
+        { titulo: 'Entrou na base', texto: `${nomeLocal(d.base)} · sem conferência na chegada`, estado: 'feito' },
+        { titulo: 'Guia assinada', texto: d.guiaAssinada ? `${d.guiaAssinada.anexadoEm} · ${d.guiaAssinada.anexadoPor}` : 'Falta anexar', estado: d.guiaAssinada ? 'feito' : 'atual' },
+      ]
+    : [
+        { titulo: 'Solicitação aprovada', texto: d.solicitacao || 'Despacho sem solicitação', estado: 'feito' },
+        { titulo: 'Despachado', texto: `${d.saida} · ${d.enviadoPor}${d.veiculo ? ` · ${d.veiculo}` : ''}`, estado: 'feito' },
+        { titulo: 'Recebido na base', texto: d.recebidoPor ? `${d.recebidoEm} · ${d.recebidoPor}` : 'Aguardando chegada', estado: d.recebidoPor ? 'feito' : 'atual' },
+        {
+          titulo: 'Conferência',
+          texto: d.alerta ? `${d.conferido}% · com divergência` : d.recebidoPor ? `${d.conferido}% conferido` : 'Depois do recebimento',
+          estado: d.alerta ? 'alerta' : d.conferido >= 100 ? 'feito' : d.recebidoPor ? 'atual' : 'pendente',
+        },
+      ]
   return (
     <>
       <Cab
@@ -1294,7 +1301,7 @@ function OrigemDaEquipe({ equipe }: { equipe: Equipe }) {
 }
 
 function JanelaResumoEquipe({ id, equipes, retiradas, onAbrir, onFechar }: Acoes & { id: string }) {
-  const { colaboradores, poderes } = useDados()
+  const { colaboradores, poderes, kit } = useDados()
   const navegar = useNavigate()
   const [filtro, setFiltro] = useState<'todos' | NivelItem>('todos')
   const e = equipes.find((x) => x.id === id)
@@ -1305,8 +1312,8 @@ function JanelaResumoEquipe({ id, equipes, retiradas, onAbrir, onFechar }: Acoes
   const colegas = e.origem ? equipesDaOrigem(e.origem, equipes).length - 1 : 0
   const textoOrigem = !e.origem ? 'sem base de origem' : `base de origem ${e.origem === '211' ? '211 Geral' : `${e.origem} · ${nomeLocal(e.origem)}`}`
   // Mesma regra do estoque das bases: amarelo até 20% acima do mínimo, vermelho abaixo.
-  const linhas = estoqueDaEquipe(e, retiradas)
-  const nivel = nivelDaEquipe(e, retiradas)
+  const linhas = estoqueDaEquipe(e, retiradas, kit)
+  const nivel = nivelDaEquipe(e, retiradas, kit)
   const temKit = linhas.some((l) => l.minimo > 0)
   const conta = (n: NivelItem) => linhas.filter((l) => l.minimo > 0 && nivelDoItem(l) === n).length
   const peso = (l: LinhaEstoque) => (l.minimo > 0 ? { abaixo: 0, proximo: 1, ok: 2 }[nivelDoItem(l)] : 3)
@@ -1457,11 +1464,13 @@ function JanelaResumoEquipe({ id, equipes, retiradas, onAbrir, onFechar }: Acoes
             </div>
           </div>
           {poderes.veReservas && <OrigemDaEquipe equipe={e} />}
-          <button type="button" className="botao-v2 claro" onClick={() => (RECURSOS.cadastroEquipe ? onAbrir({ tipo: 'equipe', id: e.id }) : navegar(ROTA_EQUIPES))}>
-            <span className="botao-v2-texto">
-              <Icone nome="lapis" /> Editar equipe
-            </span>
-          </button>
+          {poderes.gestao && (
+            <button type="button" className="botao-v2 claro" onClick={() => (RECURSOS.cadastroEquipe ? onAbrir({ tipo: 'equipe', id: e.id }) : navegar(ROTA_EQUIPES))}>
+              <span className="botao-v2-texto">
+                <Icone nome="lapis" /> Editar equipe
+              </span>
+            </button>
+          )}
           <button type="button" className="botao-v2" onClick={() => onAbrir({ tipo: 'novaRetirada', matricula: e.integrantes[0], local: e.origem ?? '211' })}>
             <span className="botao-v2-texto">
               <Icone nome="mais" /> Nova retirada para esta equipe
@@ -1691,9 +1700,14 @@ function useSeriaisUsados(despachos: Despacho[], retiradas: Retirada[]) {
 // Novo despacho para base
 
 function JanelaNovoDespacho({ baseInicial, solicitacaoInicial, despachos, retiradas, responsavel, onCriarDespacho, onFechar }: Acoes & { baseInicial?: CodigoBase; solicitacaoInicial?: string }) {
-  const { solicitacoes, grupos } = useDados()
+  const { solicitacoes, grupos, portadoresDe } = useDados()
   const catalogo = useCatalogo('211')
   const [base, setBase] = useState<CodigoBase | ''>(baseInicial ?? '')
+  // Caminhonete do 211 leva e a base recebe; no balcão, o supervisor ou operador de base leva e já entra na base (spec 4.1).
+  const [modo, setModo] = useState<'caminhonete' | 'balcao'>('caminhonete')
+  const [portador, setPortador] = useState('')
+  const [portadores, setPortadores] = useState<{ base: string; lista: Portador[] }>({ base: '', lista: [] })
+  const balcao = modo === 'balcao'
   const [solicitacaoId, setSolicitacaoId] = useState(solicitacaoInicial ?? '')
   const [linhas, setLinhasEstado] = useState<LinhaNova[]>([])
   const [veiculo, setVeiculo] = useState('')
@@ -1701,6 +1715,19 @@ function JanelaNovoDespacho({ baseInicial, solicitacaoInicial, despachos, retira
   const [gravando, setGravando] = useState(false)
   const usados = useSeriaisUsados(despachos, retiradas)
   const pendentes = solicitacoes.filter((s) => s.base === base && naFila(s))
+
+  useEffect(() => {
+    if (!balcao || !base) return
+    let ativo = true
+    portadoresDe(base).then(
+      (lista) => ativo && setPortadores({ base, lista }),
+      (e: unknown) => ativo && setErro(mensagemErro(e)),
+    )
+    return () => {
+      ativo = false
+    }
+  }, [balcao, base, portadoresDe])
+  const listaPortadores = portadores.base === base ? portadores.lista : []
   const setLinhas = (f: (l: LinhaNova[]) => LinhaNova[]) => {
     setLinhasEstado(f)
     setErro(null)
@@ -1714,13 +1741,14 @@ function JanelaNovoDespacho({ baseInicial, solicitacaoInicial, despachos, retira
 
   async function gerar() {
     if (!base) return setErro('Escolha a base de destino.')
+    if (balcao && !portador) return setErro('Escolha quem está levando o material (supervisor ou operador de base da base de destino).')
     const e = validarItens(linhas, catalogo, '211')
     if (e) return setErro(e)
     if (!onCriarDespacho) return setErro('Despacho sem solicitação ainda não está disponível.')
-    const s = solicitacoes.find((x) => x.id === solicitacaoId)
+    const s = balcao ? undefined : solicitacoes.find((x) => x.id === solicitacaoId)
     setGravando(true)
     try {
-      await onCriarDespacho({ base, solicitacao: s?.numero, solicitacaoId: s?.id, veiculo: veiculo.trim().toUpperCase(), itens: paraItens(linhas, catalogo) })
+      await onCriarDespacho({ base, solicitacao: s?.numero, solicitacaoId: s?.id, veiculo: balcao ? '' : veiculo.trim().toUpperCase(), itens: paraItens(linhas, catalogo), portadorId: balcao ? portador : undefined })
     } catch (x) {
       setErro(mensagemErro(x))
     } finally {
@@ -1734,6 +1762,19 @@ function JanelaNovoDespacho({ baseInicial, solicitacaoInicial, despachos, retira
       <Cab icone="caminhao" titulo="Novo despacho para base" subtitulo="O número sai ao gerar" onFechar={onFechar} />
       <div className="janela-corpo duas-colunas">
         <div className="janela-principal">
+          <div className="chips-v2" role="group" aria-label="Como o material sai">
+            <button type="button" className="chip-v2" aria-pressed={!balcao} onClick={() => setModo('caminhonete')}>
+              <Icone nome="caminhao" /> Caminhonete do 211
+            </button>
+            <button type="button" className="chip-v2" aria-pressed={balcao} onClick={() => setModo('balcao')}>
+              <Icone nome="pessoa" /> Supervisor leva no balcão
+            </button>
+          </div>
+          {balcao && (
+            <p className="explica">
+              O supervisor ou o operador de base retira no balcão do 211 e leva para uma base do grupo dele. O material entra direto no estoque da base, sem recebimento nem conferência na chegada. Ele assina a guia aqui e você anexa a foto.
+            </p>
+          )}
           <div className="grade-campos">
             <label className="campo-bloco">
               <span>Base de destino</span>
@@ -1758,17 +1799,32 @@ function JanelaNovoDespacho({ baseInicial, solicitacaoInicial, despachos, retira
                 ))}
               </select>
             </label>
-            <label className="campo-bloco">
-              <span>Atender uma solicitação (opcional)</span>
-              <select className="seletor-v2" value={solicitacaoId} disabled={!base} onChange={(e) => usarSolicitacao(e.target.value)}>
-                <option value="">{base ? (pendentes.length ? 'Sem solicitação' : 'Nenhuma solicitação na fila desta base') : 'Escolha a base primeiro'}</option>
-                {pendentes.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.numero} · {ROTULO_SITUACAO[s.situacao]} · {TEXTO_CAPACIDADE[capacidade(s)]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {balcao ? (
+              <label className="campo-bloco">
+                <span>Quem leva (supervisor ou operador de base)</span>
+                <select className="seletor-v2" value={portador} disabled={!base} onChange={(e) => setPortador(e.target.value)}>
+                  <option value="">{base ? (listaPortadores.length ? 'Escolha quem leva' : 'Ninguém responde por esta base') : 'Escolha a base primeiro'}</option>
+                  {listaPortadores.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nome}
+                      {p.matricula ? ` · mat. ${p.matricula}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="campo-bloco">
+                <span>Atender uma solicitação (opcional)</span>
+                <select className="seletor-v2" value={solicitacaoId} disabled={!base} onChange={(e) => usarSolicitacao(e.target.value)}>
+                  <option value="">{base ? (pendentes.length ? 'Sem solicitação' : 'Nenhuma solicitação na fila desta base') : 'Escolha a base primeiro'}</option>
+                  {pendentes.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.numero} · {ROTULO_SITUACAO[s.situacao]} · {TEXTO_CAPACIDADE[capacidade(s)]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           {solicitacaoId && <p className="nota-v2">Itens preenchidos com o aprovado na solicitação. Ajuste se precisar.</p>}
           <EditorItens linhas={linhas} setLinhas={setLinhas} usados={usados} />
@@ -1784,17 +1840,19 @@ function JanelaNovoDespacho({ baseInicial, solicitacaoInicial, despachos, retira
               <span>{totalItens.toLocaleString('pt-BR')} itens no total</span>
             </div>
           </div>
-          <label className="campo-bloco">
-            <span>Veículo (placa)</span>
-            <input className="campo-texto" value={veiculo} onChange={(e) => setVeiculo(e.target.value)} placeholder="Ex.: QXP-4E21" />
-          </label>
+          {!balcao && (
+            <label className="campo-bloco">
+              <span>Veículo (placa)</span>
+              <input className="campo-texto" value={veiculo} onChange={(e) => setVeiculo(e.target.value)} placeholder="Ex.: QXP-4E21" />
+            </label>
+          )}
           <div className="campo-v2">
-            Despachado por: <b>{responsavel}</b>
+            {balcao ? 'Lançado por' : 'Despachado por'}: <b>{responsavel}</b>
           </div>
           <MensagemErro erro={erro} />
           <motion.button type="button" className="botao-v2" onClick={() => void gerar()} whileTap={{ scale: 0.97 }} disabled={gravando}>
             <span className="botao-v2-texto">
-              <Icone nome="imprimir" /> {gravando ? 'Gravando…' : 'Gerar despacho e imprimir guia'}
+              <Icone nome="imprimir" /> {gravando ? 'Gravando…' : balcao ? 'Lançar retirada e imprimir guia' : 'Gerar despacho e imprimir guia'}
             </span>
           </motion.button>
         </aside>
@@ -1947,6 +2005,8 @@ function IdentidadeRetirada({
   aqui: ConteudoJanela
 }) {
   const navegar = useNavigate()
+  // Liberar base e cadastrar equipe são da gestão do almoxarifado.
+  const gestao = useDados().poderes.gestao
   if (digitos.length < 4) return <p className="nota-v2">Digite a matrícula: aparecem o nome, a supervisão e a equipe da pessoa.</p>
   if (!pessoa) return <p className="erro-v2">Matrícula {digitos} não está na lista de colaboradores. Confira o número.</p>
   return (
@@ -1975,7 +2035,7 @@ function IdentidadeRetirada({
         )}
         {!equipe && <span className="texto-alerta">Não está em nenhuma equipe. Cadastre a equipe para poder retirar.</span>}
       </div>
-      {equipe && !liberado && local !== '211' && (
+      {gestao && equipe && !liberado && local !== '211' && (
         <button
           type="button"
           className="botao-v2 claro baixo largura-auto"
@@ -1986,7 +2046,7 @@ function IdentidadeRetirada({
           </span>
         </button>
       )}
-      {!equipe && (
+      {gestao && !equipe && (
         <button
           type="button"
           className="botao-v2 claro baixo largura-auto"
@@ -2005,10 +2065,11 @@ function IdentidadeRetirada({
 // Cadastro e edição de equipe: tudo obrigatório
 
 function JanelaEquipe({ id, liberar, matricula, equipes, onSalvarEquipe, onFechar }: Acoes & { id?: string; liberar?: CodigoBase; matricula?: string }) {
-  const { grupos, colaboradores } = useDados()
-  const supervisores = grupos.filter((g) => g.id !== 'sem-grupo').map((g) => g.rotulo)
+  const { grupos, gruposEquipe, colaboradores } = useDados()
+  const supervisores = gruposEquipe.map((g) => g.nome)
   const m = useContext(MolduraContexto)
   const atual = equipes.find((e) => e.id === id)
+  const [zeus, setZeus] = useState(atual?.zeus ? String(atual.zeus) : '')
   const [codigo, setCodigo] = useState(atual?.codigo ?? '')
   const [tipo, setTipo] = useState<TipoEquipe | ''>(atual?.tipo ?? '')
   const [supervisor, setSupervisor] = useState<Supervisor | ''>(atual?.supervisor ?? (matricula ? (colaborador(matricula, colaboradores)?.supervisor ?? '') : ''))
@@ -2051,10 +2112,13 @@ function JanelaEquipe({ id, liberar, matricula, equipes, onSalvarEquipe, onFecha
   async function salvar() {
     const dados = { id: atual?.id, codigo: codigo.trim().toUpperCase(), tipo: tipo as TipoEquipe, supervisor: supervisor as Supervisor, integrantes, bases, placa: normalizarPlaca(placa), origem }
     const lista = validarEquipe(dados, equipes, colaboradores, supervisores)
+    const numeroZeus = Number(soDigitos(zeus))
+    if (!numeroZeus) lista.unshift('Informe o código Zeus da equipe (só números).')
+    else if (equipes.some((x) => x.id !== atual?.id && x.zeus === numeroZeus)) lista.unshift(`Já existe uma equipe com o código Zeus ${numeroZeus}.`)
     if (lista.length || !origem) return setErros(lista)
     if (!onSalvarEquipe) return setErros(['O cadastro de equipe pela tela nova ainda não está disponível.'])
     try {
-      await onSalvarEquipe({ ...dados, origem, id: atual?.id ?? '' })
+      await onSalvarEquipe({ ...dados, zeus: numeroZeus, origem, id: atual?.id ?? '' })
     } catch (x) {
       return setErros([mensagemErro(x)])
     }
@@ -2073,7 +2137,20 @@ function JanelaEquipe({ id, liberar, matricula, equipes, onSalvarEquipe, onFecha
       />
       <div className="janela-corpo duas-colunas">
         <div className="janela-principal">
-          <div className="grade-campos tres">
+          <div className="grade-campos quatro">
+            <label className="campo-bloco">
+              <span>Código Zeus *</span>
+              <input
+                className="campo-texto"
+                inputMode="numeric"
+                value={zeus}
+                onChange={(e) => {
+                  setZeus(soDigitos(e.target.value))
+                  setErros([])
+                }}
+                placeholder="Ex.: 990101"
+              />
+            </label>
             <label className="campo-bloco">
               <span>Nome ou código *</span>
               <input
@@ -2105,7 +2182,7 @@ function JanelaEquipe({ id, liberar, matricula, equipes, onSalvarEquipe, onFecha
               </select>
             </label>
             <label className="campo-bloco">
-              <span>Supervisor *</span>
+              <span>Grupo (supervisor) *</span>
               <select
                 className="seletor-v2"
                 value={supervisor}
@@ -2117,9 +2194,11 @@ function JanelaEquipe({ id, liberar, matricula, equipes, onSalvarEquipe, onFecha
                 }}
               >
                 <option value="">Escolha</option>
-                {supervisores.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
+                {gruposEquipe
+                  .filter((g) => !tipo || g.tipo === tipo)
+                  .map((g) => (
+                    <option key={g.id}>{g.nome}</option>
+                  ))}
               </select>
             </label>
           </div>

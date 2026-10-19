@@ -18,9 +18,9 @@ export const RECURSOS = {
   /** Leitor de caixa e serial de medidor. */
   seriais: false,
   /** Kit mínimo do carro por tipo de equipe. */
-  kitMinimo: false,
-  /** Cadastro e edição de equipe pela tela nova (origem e placa). Até lá, Cadastros › Equipes. */
-  cadastroEquipe: false,
+  kitMinimo: true,
+  /** Cadastro e edição de equipe pela tela nova (origem e placa), para a gestão do almoxarifado. */
+  cadastroEquipe: true,
   /** Despacho para base sem solicitação, saindo do 211. */
   despachoAvulso: true,
 } as const
@@ -68,6 +68,8 @@ export type TipoEquipe = (typeof TIPOS_EQUIPE)[number]
  */
 export type Equipe = {
   id: string
+  /** Código Zeus da equipe (número do sistema da CEMIG). */
+  zeus?: number
   codigo: string
   tipo: TipoEquipe
   supervisor: Supervisor
@@ -237,6 +239,8 @@ export type Despacho = {
   guiaAssinada?: AnexoGuia
   /** Fotos do material que saiu, tiradas por quem despachou (bucket "despachos"). */
   fotos?: FotoDespacho[]
+  /** Retirada no balcão do 211 (spec 4.1): quem levou. Entra direto na base, sem trânsito. */
+  portador?: string
 }
 export type FotoDespacho = { caminho: string; enviadaEm: string; enviadaPor: string }
 
@@ -616,6 +620,10 @@ export const ROTULO_ACAO: Record<string, string> = {
   'despacho.recebido': 'Recebido na base',
   'despacho.encerrado': 'Despacho encerrado',
   'despacho.foto': 'Foto do material',
+  'despacho.balcao': 'Retirada no balcão',
+  'minimo.kit': 'Kit mínimo',
+  'minimo.equipe': 'Kit da equipe',
+  'minimo.local': 'Estoque mínimo',
   'guia.anexada': 'Guia assinada',
   'divergencia.justificada': 'Divergência justificada',
   'divergencia.tratada': 'Divergência tratada',
@@ -643,7 +651,7 @@ export const rotuloAcao = (acao: string) => ROTULO_ACAO[acao] ?? acao
 export function tomDoEvento(acao: string): 'ok' | 'alerta' | 'transito' | 'neutro' {
   if (acao === 'divergencia.tratada') return 'ok'
   if (/cancelad|divergencia|devolvido|arquivada/.test(acao)) return 'alerta'
-  if (/aprovad|recebido|anexada|encerrado|lancado|foto|reativada/.test(acao)) return 'ok'
+  if (/aprovad|recebido|anexada|encerrado|lancado|foto|reativada|balcao/.test(acao)) return 'ok'
   if (acao === 'despacho.criado' || acao === 'entrada.registrada') return 'transito'
   return 'neutro'
 }
