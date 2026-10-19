@@ -154,15 +154,16 @@ select is((select sigla_sap from unidades where codigo = 'PR'), null, '...e nada
 -- E. Motivos de redução: todos leem; gestora e admin mantêm
 -- ---------------------------------------------------------------------
 select tests.como('VICTOR');
-select is((select array_agg(descricao order by ordem) from motivos_reducao),
-  array['Sem saldo no 211', 'Excede consumo histórico', 'Material de obras', 'Outro'],
-  'todos leem os motivos, na ordem');
+select is((select array_agg(descricao order by ordem) from motivos_reducao where uso = 'reducao'),
+  array['Sem saldo no 211', 'Excede consumo histórico', 'Base tem saldo suficiente', 'Material de obras',
+        'Prioridade para outra base', 'Aguardando entrada do 3256', 'Outro'],
+  'todos leem os motivos de redução, na ordem');
 select throws_ok($$ insert into motivos_reducao (descricao) values ('Supervisor inventou') $$,
   '42501', null, 'supervisor não cadastra motivo');
-select lives_ok($$ update motivos_reducao set ativo = false where descricao = 'Outro' $$, 'supervisor tenta inativar...');
+select lives_ok($$ update motivos_reducao set ativo = false where descricao = 'Outro' and uso = 'reducao' $$, 'supervisor tenta inativar...');
 reset role;
-select ok((select ativo from motivos_reducao where descricao = 'Outro'), '...e nada muda');
-select ok((select exige_texto from motivos_reducao where descricao = 'Outro'), '"Outro" exige texto');
+select ok((select ativo from motivos_reducao where descricao = 'Outro' and uso = 'reducao'), '...e nada muda');
+select ok((select bool_and(exige_texto) from motivos_reducao where descricao = 'Outro'), '"Outro" exige texto nos dois usos');
 
 select tests.como('GESTORA');
 select lives_ok($$ insert into motivos_reducao (descricao, ordem) values ('Pedido em duplicidade', 50) $$, 'gestora cadastra motivo');

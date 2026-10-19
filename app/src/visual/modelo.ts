@@ -187,8 +187,9 @@ export type Solicitacao = {
   itens: ItemSolicitacao[]
 }
 
-/** Motivo de redução cadastrado pela gestão (motivos_reducao). */
-export type MotivoReducao = { descricao: string; exigeTexto: boolean }
+/** Motivo padrão cadastrado pela gestão (motivos_reducao): "reducao" no corte da aprovação, "cancelamento" no cancelamento da solicitação. */
+export type UsoMotivo = 'reducao' | 'cancelamento'
+export type MotivoReducao = { descricao: string; exigeTexto: boolean; uso: UsoMotivo }
 
 /** Na fila: ainda falta analisar ou despachar. As outras vão para o histórico. */
 export const naFila = (s: Solicitacao) => s.situacao === 'aguardando' || s.situacao === 'aprovada'
@@ -234,14 +235,26 @@ export type Despacho = {
   /** Ainda a caminho ou com divergência: é um caminhão no mapa. */
   ativo: boolean
   guiaAssinada?: AnexoGuia
+  /** Fotos do material que saiu, tiradas por quem despachou (bucket "despachos"). */
+  fotos?: FotoDespacho[]
 }
+export type FotoDespacho = { caminho: string; enviadaEm: string; enviadaPor: string }
 
 // ---------------------------------------------------------------------------
 // Reservas CEMIG: autorização para retirar material no 3256 (uma "carteira").
 // Não é estoque físico: o 3256 pode nem ter o material; é o saldo que a Engelmig pode retirar.
 
 export type ItemReserva = { material: string; codigo: string; unidade: string; autorizado: number; retirado: number }
-export type Reserva = { numero: string; aberta: string; dias: number; alerta?: boolean; itens: ItemReserva[] }
+export type Reserva = {
+  id?: string
+  numero: string
+  aberta: string
+  dias: number
+  alerta?: boolean
+  itens: ItemReserva[]
+  /** Saiu do GDIS: fica fora da carteira ativa, no histórico. */
+  arquivada?: { em: string; por: string; motivo: string }
+}
 
 export const saldoReserva = (i: ItemReserva) => i.autorizado - i.retirado
 
@@ -392,6 +405,14 @@ export function validarAnexo(arquivo: { name: string; type: string; size: number
   return { formato: extensao === 'pdf' ? 'pdf' : 'foto', extensao, tipo }
 }
 
+/** Foto do material despachado: só imagem (JPG, PNG ou WebP), até o mesmo limite da guia. */
+export function validarFoto(arquivo: { name: string; type: string; size: number }): { extensao: string; tipo: string } | { erro: string } {
+  const v = validarAnexo(arquivo)
+  if ('erro' in v) return v.erro.includes('não é foto') ? { erro: `${arquivo.name} não é foto. Use JPG, PNG ou WebP.` } : v
+  if (v.formato !== 'foto') return { erro: `${arquivo.name} é PDF. A foto do material precisa ser imagem (JPG, PNG ou WebP).` }
+  return { extensao: v.extensao, tipo: v.tipo }
+}
+
 /** Alguns navegadores mandam o arquivo sem tipo: vale a extensão. */
 function tipoPelaExtensao(nome: string): string {
   const ext = /\.([a-z0-9]+)$/i.exec(nome)?.[1]?.toLowerCase()
@@ -511,4 +532,137 @@ export function emCaixas(seriais?: string[], caixas: Caixas = {}): string | null
   })
   if (avulsos) partes.push(`${avulsos} avulso${avulsos === 1 ? '' : 's'}`)
   return partes.join(' + ')
+}
+
+// ---------------------------------------------------------------------------
+// Separação no 211: o que foi aprovado e ainda espera o despacho.
+
+export type SeparacaoMaterial = { codigo: string; material: string; unidade: string; total: number; bases: { base: CodigoBase; numero: string; qtd: number }[] }
+
+/** Soma, por material, o que está aprovado e separado para as bases (solicitações aprovadas sem despacho). */
+export function consolidarSeparacao(solicitacoes: Solicitacao[]): SeparacaoMaterial[] {
+  const porCodigo = new Map<string, SeparacaoMaterial>()
+  for (const s of solicitacoes) {
+    if (s.situacao !== 'aprovada') continue
+    for (const i of s.itens) {
+      if (i.aprovado <= 0) continue
+      const m = porCodigo.get(i.codigo) ?? { codigo: i.codigo, material: i.material, unidade: i.unidade, total: 0, bases: [] }
+      m.total += i.aprovado
+      m.bases.push({ base: s.base, numero: s.numero, qtd: i.aprovado })
+      porCodigo.set(i.codigo, m)
+    }
+  }
+  return [...porCodigo.values()].sort((a, b) => a.material.localeCompare(b.material, 'pt-BR'))
+}
+
+// ---------------------------------------------------------------------------
+// Estoque lado a lado: cada material com o saldo em cada local.
+
+export type LinhaMatriz = { codigo: string; material: string; unidade: string; saldos: Partial<Record<CodigoLocal, number>>; total: number }
+
+export function matrizEstoque(estoques: Estoques, locais: CodigoLocal[]): LinhaMatriz[] {
+  const linhas = new Map<string, LinhaMatriz>()
+  for (const local of locais) {
+    for (const l of estoques[local] ?? []) {
+      const m = linhas.get(l.codigo) ?? { codigo: l.codigo, material: l.material, unidade: l.unidade, saldos: {}, total: 0 }
+      m.saldos[local] = l.saldo
+      m.total += l.saldo
+      linhas.set(l.codigo, m)
+    }
+  }
+  return [...linhas.values()].sort((a, b) => a.material.localeCompare(b.material, 'pt-BR'))
+}
+
+// ---------------------------------------------------------------------------
+// Log de eventos (public.eventos): o histórico de cada documento e a aba Logs.
+
+export type ItemEvento = {
+  codigo: string
+  descricao: string
+  unidade: string
+  qtd?: number
+  solicitado?: number
+  aprovado?: number
+  motivo?: string
+  enviado?: number
+  recebido?: number
+  sistema?: number
+  contado?: number
+  diferenca?: number
+}
+export type Evento = {
+  id: number
+  quando: string
+  /** Data e hora ISO, para ordenar e exportar. */
+  ocorridoEm: string
+  ator: string
+  acao: string
+  entidade: string
+  codigo: string
+  local?: string
+  destino?: string
+  resumo: string
+  detalhes: Record<string, unknown>
+  itens: ItemEvento[]
+}
+
+/** Rótulo curto de cada tipo de evento. */
+export const ROTULO_ACAO: Record<string, string> = {
+  'solicitacao.criada': 'Solicitação criada',
+  'solicitacao.aprovada': 'Aprovada e separada',
+  'solicitacao.cancelada': 'Solicitação cancelada',
+  'despacho.criado': 'Despacho gerado',
+  'entrada.registrada': 'Entrada registrada',
+  'despacho.recebido': 'Recebido na base',
+  'despacho.encerrado': 'Despacho encerrado',
+  'despacho.foto': 'Foto do material',
+  'guia.anexada': 'Guia assinada',
+  'divergencia.justificada': 'Divergência justificada',
+  'divergencia.tratada': 'Divergência tratada',
+  'retirada.registrada': 'Retirada',
+  'saida.registrada': 'Saída',
+  'inventario.aberto': 'Contagem aberta',
+  'inventario.enviado': 'Contagem enviada',
+  'inventario.devolvido': 'Contagem devolvida',
+  'inventario.aprovado': 'Inventário aprovado',
+  'inventario.cancelado': 'Contagem cancelada',
+  'inventario.lancado': 'Inventário lançado',
+  'reserva.importada': 'Reserva importada',
+  'reserva.arquivada': 'Reserva arquivada',
+  'reserva.reativada': 'Reserva reativada',
+  'usuario.criado': 'Usuário criado',
+  'usuario.alterado': 'Usuário alterado',
+  'usuario.atribuicao': 'Atribuição',
+  'equipe.criada': 'Equipe cadastrada',
+  'equipe.alterada': 'Equipe alterada',
+  'material.cadastrado': 'Material cadastrado',
+}
+export const rotuloAcao = (acao: string) => ROTULO_ACAO[acao] ?? acao
+
+/** Tom do selo de cada evento: alerta para cancelamento e divergência aberta, ok para o que conclui. */
+export function tomDoEvento(acao: string): 'ok' | 'alerta' | 'transito' | 'neutro' {
+  if (acao === 'divergencia.tratada') return 'ok'
+  if (/cancelad|divergencia|devolvido|arquivada/.test(acao)) return 'alerta'
+  if (/aprovad|recebido|anexada|encerrado|lancado|foto|reativada/.test(acao)) return 'ok'
+  if (acao === 'despacho.criado' || acao === 'entrada.registrada') return 'transito'
+  return 'neutro'
+}
+
+/** Planilha do log: uma linha por item (CSV com ponto e vírgula, como o Excel em português abre). */
+export function eventosEmCsv(eventos: Evento[]): string {
+  const campo = (v: unknown) => {
+    const t = v === undefined || v === null ? '' : typeof v === 'number' ? v.toLocaleString('pt-BR') : String(v)
+    return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
+  }
+  const cab = ['Data e hora', 'Quem', 'Evento', 'Documento', 'Local', 'Destino', 'Equipe', 'Matrícula', 'Retirado por', 'Código', 'Material', 'Quantidade', 'Unidade', 'Resumo']
+  const linhas = [cab.join(';')]
+  for (const e of eventos) {
+    const d = e.detalhes
+    const comum = [e.quando, e.ator, rotuloAcao(e.acao), e.codigo, e.local, e.destino, d.equipe, d.matricula, d.retirado_por]
+    for (const i of e.itens.length ? e.itens : [null]) {
+      const qtd = i ? (i.qtd ?? i.contado ?? i.enviado ?? i.aprovado ?? i.solicitado) : undefined
+      linhas.push([...comum, i?.codigo, i?.descricao, qtd, i?.unidade, e.resumo].map(campo).join(';'))
+    }
+  }
+  return linhas.join('\r\n')
 }

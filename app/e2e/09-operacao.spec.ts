@@ -67,7 +67,7 @@ test('supervisor pede ao 211; a gestora aprova e separa, depois despacha com o v
   const analise = page.getByRole('dialog', { name: /^SOL-\d{4}-\d{5}$/ })
   await expect(analise.getByLabel(`Quantidade aprovada de ${MATERIAL} (até 12)`)).toHaveValue('12')
   await analise.getByRole('button', { name: 'Aprovar e separar' }).click()
-  await expect(analise.getByText('Aprovada e separada')).toBeVisible()
+  await expect(analise.getByText('Aprovada e separada', { exact: true }).first()).toBeVisible()
   expect(disponivel()).toBe(18)
   expect(saldo('211')).toBe(30)
 

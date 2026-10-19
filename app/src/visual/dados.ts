@@ -21,7 +21,9 @@ import {
   type Divergencia,
   type Equipe,
   type Estoques,
+  type Evento,
   type Grupo,
+  type ItemEvento,
   type ItemSolicitacao,
   type Reserva,
   type Retirada,
@@ -65,6 +67,7 @@ export type RemessaLinha = {
   pedidos: { numero: number; codigo: string | null } | null
   remessa_itens: { material_id: string; qtd_enviada: number; qtd_recebida: number | null; materiais: MaterialLinha }[]
   guias_assinadas: GuiaLinha[]
+  remessa_fotos?: { caminho: string; enviada_em: string; enviada_por: string }[]
 }
 export type SaidaLinha = {
   id: string
@@ -95,11 +98,29 @@ export type DivergenciaLinha = {
   dias_em_aberto: number | null
 }
 export type ReservaLinha = {
+  id?: string
   numero: string
   data_reserva: string | null
   importada_em: string
   atualizada_em: string
   reserva_itens: { qtd_autorizada: number; qtd_retirada: number; materiais: MaterialLinha }[]
+  arquivada_em?: string | null
+  arquivada_por?: string | null
+  motivo_arquivamento?: string | null
+}
+/** Colunas do log que a tela lê (a coluna de busca fica de fora). */
+export const COLUNAS_EVENTO = 'id, ocorrido_em, ator_nome, acao, entidade, codigo, almox_id, destino_id, resumo, detalhes'
+export type EventoLinha = {
+  id: number
+  ocorrido_em: string
+  ator_nome: string
+  acao: string
+  entidade: string
+  codigo: string | null
+  almox_id: string | null
+  destino_id: string | null
+  resumo: string
+  detalhes: unknown
 }
 export type ContagemLinha = {
   id: string
@@ -269,6 +290,9 @@ export function montarDespachos(linhas: RemessaLinha[], codigoDe: CodigoPorId, n
       alerta: r.status === 'com_divergencia',
       ativo: r.status === 'em_transito' || r.status === 'com_divergencia',
       guiaAssinada: guiaMaisRecente(r.guias_assinadas, nomes),
+      fotos: [...(r.remessa_fotos ?? [])]
+        .sort((a, b) => a.enviada_em.localeCompare(b.enviada_em))
+        .map((f) => ({ caminho: f.caminho, enviadaEm: dataHora(f.enviada_em), enviadaPor: nomes.get(f.enviada_por) ?? '—' })),
     })
   }
   return lista.sort((a, b) => b.numero.localeCompare(a.numero))
@@ -356,7 +380,44 @@ export const basesComAlerta = (divergencias: Divergencia[]): CodigoLocal[] => [.
 const DIA = 86_400_000
 
 /** Reservas CEMIG: dias contados da data da reserva (ou da importação). Com saldo e antiga, alerta. */
-export function montarReservas(linhas: ReservaLinha[], hoje: Date = new Date()): Reserva[] {
+/** Eventos do log com os itens lidos dos detalhes. Local e destino viram código. */
+export function montarEventos(linhas: EventoLinha[], codigoDe: CodigoPorId): Evento[] {
+  const num = (v: unknown) => (v === null || v === undefined || v === '' ? undefined : Number(v))
+  return linhas.map((e) => {
+    const detalhes = (e.detalhes && typeof e.detalhes === 'object' ? e.detalhes : {}) as Record<string, unknown>
+    const brutos = Array.isArray(detalhes.itens) ? (detalhes.itens as Record<string, unknown>[]) : []
+    const itens: ItemEvento[] = brutos.map((i) => ({
+      codigo: String(i.codigo ?? ''),
+      descricao: String(i.descricao ?? ''),
+      unidade: String(i.unidade ?? ''),
+      qtd: num(i.qtd),
+      solicitado: num(i.solicitado),
+      aprovado: num(i.aprovado),
+      motivo: i.motivo ? String(i.motivo) : undefined,
+      enviado: num(i.enviado),
+      recebido: num(i.recebido),
+      sistema: num(i.sistema),
+      contado: num(i.contado),
+      diferenca: num(i.diferenca),
+    }))
+    return {
+      id: e.id,
+      quando: dataHora(e.ocorrido_em),
+      ocorridoEm: e.ocorrido_em,
+      ator: e.ator_nome,
+      acao: e.acao,
+      entidade: e.entidade,
+      codigo: e.codigo ?? '',
+      local: e.almox_id ? codigoDe.get(e.almox_id) : undefined,
+      destino: e.destino_id ? codigoDe.get(e.destino_id) : undefined,
+      resumo: e.resumo,
+      detalhes,
+      itens,
+    }
+  })
+}
+
+export function montarReservas(linhas: ReservaLinha[], hoje: Date = new Date(), nomes: Map<string, string> = new Map()): Reserva[] {
   return linhas
     .map((r): Reserva => {
       const desde = r.data_reserva ? new Date(`${r.data_reserva}T12:00:00`) : new Date(r.importada_em)
@@ -365,7 +426,8 @@ export function montarReservas(linhas: ReservaLinha[], hoje: Date = new Date()):
         .map((i) => ({ material: i.materiais?.descricao ?? '', codigo: i.materiais?.codigo_sap ?? '', unidade: i.materiais?.unidade ?? '', autorizado: Number(i.qtd_autorizada), retirado: Number(i.qtd_retirada) }))
         .sort((a, b) => a.material.localeCompare(b.material, 'pt-BR'))
       const comSaldo = itens.some((i) => i.autorizado > i.retirado)
-      return { numero: r.numero, aberta: desde.toLocaleDateString('pt-BR'), dias, alerta: comSaldo && dias > DIAS_ALERTA_RESERVA, itens }
+      const arquivada = r.arquivada_em ? { em: dataHora(r.arquivada_em), por: nomes.get(r.arquivada_por ?? '') ?? '—', motivo: r.motivo_arquivamento ?? '' } : undefined
+      return { ...(r.id ? { id: r.id } : {}), numero: r.numero, aberta: desde.toLocaleDateString('pt-BR'), dias, alerta: !arquivada && comSaldo && dias > DIAS_ALERTA_RESERVA, itens, ...(arquivada ? { arquivada } : {}) }
     })
     .sort((a, b) => b.dias - a.dias)
 }

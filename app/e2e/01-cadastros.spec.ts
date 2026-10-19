@@ -108,8 +108,9 @@ test('supervisor não acessa os cadastros do admin', async ({ page }) => {
 test('gestora mantém os motivos de redução; supervisor não acessa', async ({ page }) => {
   await entrar(page, 'carlos')
   await page.goto('/cadastros/motivos')
-  await expect(page.getByRole('heading', { name: 'Motivos de redução', level: 1 })).toBeVisible()
-  await expect(page.getByLabel(/^Nome do motivo/)).toHaveCount(4)
+  await expect(page.getByRole('heading', { name: 'Motivos padrão', level: 1 })).toBeVisible()
+  // Redução na aprovação abre primeiro, com os 7 padrões.
+  await expect(page.getByLabel(/^Nome do motivo/)).toHaveCount(7)
   await page.getByLabel('Novo motivo').fill('Pedido em duplicidade')
   await page.getByRole('button', { name: 'Cadastrar motivo' }).click()
   await expect(page.getByText('Motivo "Pedido em duplicidade" cadastrado.')).toBeVisible()

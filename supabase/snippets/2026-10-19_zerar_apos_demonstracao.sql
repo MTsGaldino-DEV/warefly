@@ -5,17 +5,18 @@
 -- banco pronto para o teste em campo. Rodar como postgres (SQL Editor ou
 -- psql). Tudo numa transação: se algo falhar, nada é apagado.
 --
--- Fica:  locais, unidades, configurações, grupos dos supervisores (sem
---        supervisor definido) e os admins reais.
+-- Fica:  locais, unidades, configurações, motivos padrão, grupos dos
+--        supervisores (sem supervisor definido) e os admins reais.
 -- Sai:   toda a operação (solicitações, despachos, retiradas, ajustes,
---        movimentações, divergências, guias, contagens, reservas),
---        materiais, motivos de redução, equipes, os usuários de
+--        movimentações, divergências, guias, fotos, contagens, reservas),
+--        o log de eventos, materiais, equipes, os usuários de
 --        demonstração (@warefly.test, inclusive o admin de exemplo) e os
 --        demais usuários que não são admin. A numeração SOL-/DSP-/INV-
 --        recomeça do 00001.
 --
--- As guias de exemplo no Storage (buckets "guias" e "recebimentos") saem
--- pelo painel: o Supabase não deixa apagar arquivo do Storage por SQL.
+-- Os arquivos de exemplo no Storage (buckets "guias", "despachos" e
+-- "recebimentos") saem pelo painel: o Supabase não deixa apagar arquivo
+-- do Storage por SQL.
 -- =====================================================================
 
 begin;
@@ -29,14 +30,16 @@ begin
 end;
 $$;
 
--- O livro-razão bloqueia truncate de propósito. Libera só nesta transação.
+-- O livro-razão e o log bloqueiam truncate de propósito. Libera só nesta transação.
 alter table public.movimentacoes disable trigger movimentacoes_imutavel_truncate;
+alter table public.eventos disable trigger eventos_imutavel_truncate;
 
 -- Sem "cascade": se alguma tabela dependente ficar de fora, o truncate falha
 -- em vez de apagar algo sem aviso.
 truncate table
   public.movimentacoes,
   public.guias_assinadas,
+  public.remessa_fotos,
   public.divergencia_justificativas,
   public.divergencia_tratamentos,
   public.remessa_itens,
@@ -54,7 +57,6 @@ truncate table
   public.equipe_membros,
   public.equipe_locais,
   public.equipes,
-  public.motivos_reducao,
   public.materiais
   restart identity;
 
@@ -77,6 +79,10 @@ delete from auth.users u
  where u.email like '%@warefly.test'
     or not exists (select 1 from public.perfis p where p.id = u.id and p.papel = 'admin');
 
+-- O log recomeça vazio, depois de apagar os usuários (que também gravam evento).
+truncate table public.eventos restart identity;
+alter table public.eventos enable trigger eventos_imutavel_truncate;
+
 commit;
 
 -- Conferência: operação zerada; ficam locais, unidades, configurações, grupos e admins.
@@ -91,4 +97,6 @@ union all select 'remessas', count(*) from public.remessas
 union all select 'saidas', count(*) from public.saidas
 union all select 'contagens', count(*) from public.contagens
 union all select 'reservas', count(*) from public.reservas
+union all select 'motivos', count(*) from public.motivos_reducao
+union all select 'eventos', count(*) from public.eventos
 union all select 'movimentacoes', count(*) from public.movimentacoes;

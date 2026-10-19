@@ -8,11 +8,18 @@ import { dadosOuErro, listaOuErro, useConsulta } from '../../lib/useConsulta'
 /** Motivos novos entram depois dos padrões e antes de "Outro" (90). */
 const ORDEM_NOVO = 50
 
+type Uso = 'reducao' | 'cancelamento'
+const USOS: { uso: Uso; rotulo: string; sub: string }[] = [
+  { uso: 'reducao', rotulo: 'Redução na aprovação', sub: 'Usados quando a solicitação é aprovada abaixo do pedido.' },
+  { uso: 'cancelamento', rotulo: 'Cancelamento da solicitação', sub: 'Usados quando o 211 cancela a solicitação de uma base.' },
+]
+
 export function MotivosReducao() {
   const { ehGestora, ehAdmin } = useSessao()
+  const [uso, setUso] = useState<Uso>('reducao')
   const consulta = useConsulta(
-    () => listaOuErro(supabase.from('motivos_reducao').select('*').order('ordem').order('descricao')),
-    [],
+    () => listaOuErro(supabase.from('motivos_reducao').select('*').eq('uso', uso).order('ordem').order('descricao')),
+    [uso],
   )
   const [nomes, setNomes] = useState<Record<number, string>>({})
   const [novo, setNovo] = useState('')
@@ -43,7 +50,7 @@ export function MotivosReducao() {
     const descricao = novo.trim()
     if (!descricao) return setErro('Informe o motivo.')
     const feito = await executar(
-      () => dadosOuErro(supabase.from('motivos_reducao').insert({ descricao, exige_texto: exigeTexto, ordem: ORDEM_NOVO })),
+      () => dadosOuErro(supabase.from('motivos_reducao').insert({ uso, descricao, exige_texto: exigeTexto, ordem: ORDEM_NOVO })),
       `Motivo "${descricao}" cadastrado.`,
     )
     if (feito) {
@@ -56,10 +63,16 @@ export function MotivosReducao() {
   return (
     <div className="pilha">
       <PaginaTopo
-        titulo="Motivos de redução"
-        trilha={['Cadastros', 'Motivos de redução']}
-        sub="Usados quando a solicitação é aprovada abaixo do pedido. Motivo não é apagado: inative para tirar da lista. Com “exige texto”, quem aprova precisa escrever o detalhe."
+        titulo="Motivos padrão"
+        sub={`${USOS.find((u) => u.uso === uso)?.sub} Motivo não é apagado: inative para tirar da lista. Com “exige texto”, quem escolhe precisa escrever o detalhe.`}
       />
+      <nav className="nav-pilulas" aria-label="Tipo de motivo">
+        {USOS.map((u) => (
+          <button key={u.uso} type="button" aria-pressed={uso === u.uso} onClick={() => setUso(u.uso)}>
+            {u.rotulo}
+          </button>
+        ))}
+      </nav>
       <Aviso tipo="erro">{erro ?? consulta.erro}</Aviso>
       <Aviso tipo="sucesso">{ok}</Aviso>
       {consulta.carregando && !consulta.dados ? (

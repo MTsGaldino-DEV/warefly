@@ -38,6 +38,10 @@ $$;
 -- Entra como a pessoa (o mesmo que o app faz com o token dela).
 create function demo.como(p text) returns void language plpgsql as $$
 begin
+  -- O log grava os documentos com itens no commit. Antes de trocar de
+  -- pessoa, grava o que a anterior fez, para o evento sair no nome dela.
+  set constraints all immediate;
+  set constraints all deferred;
   perform set_config('request.jwt.claims', json_build_object('sub', demo.u(p), 'role', 'authenticated')::text, true);
   perform set_config('role', 'authenticated', true);
 end $$;
@@ -289,9 +293,22 @@ update pedidos set solicitado_em = now() - interval '3 days 4 hours', criado_em 
 update pedidos set solicitado_em = now() - interval '2 days 6 hours', criado_em = now() - interval '2 days 6 hours' where solicitante_id = demo.a('AIM');
 update pedidos set solicitado_em = now() - interval '1 day 3 hours', criado_em = now() - interval '1 day 3 hours' where solicitante_id = demo.a('MNT');
 update pedidos set solicitado_em = now() - interval '5 hours', criado_em = now() - interval '5 hours' where solicitante_id = demo.a('SMS');
-update remessas set data_envio = fn_hoje() - 4, enviado_em = now() - interval '4 days', data_recebimento = fn_hoje() - 3, recebido_registrado_em = now() - interval '3 days'
+update remessas set data_envio = fn_hoje() - 3, enviado_em = now() - interval '3 days', data_recebimento = fn_hoje() - 2, recebido_registrado_em = now() - interval '2 days'
  where destino_id = demo.a('ITN');
 update remessas set enviado_em = now() - interval '20 hours', data_envio = fn_hoje() - 1 where destino_id = demo.a('MNT');
+update pedidos set aprovado_em = criado_em + interval '1 hour' where aprovado_em is not null and criado_em + interval '1 hour' < aprovado_em;
+
+-- O log acompanha as datas: grava o que falta e põe cada evento na data do documento.
+set constraints all immediate;
+set constraints all deferred;
+alter table public.eventos disable trigger eventos_imutavel;
+update eventos e set ocorrido_em = p.criado_em from pedidos p where e.entidade_id = p.id and e.acao = 'solicitacao.criada';
+update eventos e set ocorrido_em = p.aprovado_em from pedidos p where e.entidade_id = p.id and e.acao = 'solicitacao.aprovada';
+update eventos e set ocorrido_em = r.enviado_em from remessas r where e.entidade_id = r.id and e.acao = 'despacho.criado';
+update eventos e set ocorrido_em = r.recebido_registrado_em from remessas r where e.entidade_id = r.id and e.acao = 'despacho.recebido';
+update eventos e set ocorrido_em = r.recebido_registrado_em + interval '10 minutes'
+  from remessas r where e.entidade_id = r.id and e.acao in ('divergencia.justificada', 'divergencia.tratada');
+alter table public.eventos enable trigger eventos_imutavel;
 
 drop schema demo cascade;
 

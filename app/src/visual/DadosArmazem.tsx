@@ -6,6 +6,7 @@ import type { LinhaReserva } from '../lib/reservasPlanilha'
 import { carregarTodos, supabase } from '../lib/supabase'
 import {
   basesComAlerta,
+  COLUNAS_EVENTO,
   montarColaboradores,
   montarConsumos,
   montarContagens,
@@ -13,6 +14,7 @@ import {
   montarDivergencias,
   montarEquipes,
   montarEstoques,
+  montarEventos,
   montarGrupos,
   montarReservas,
   montarRetiradas,
@@ -20,6 +22,7 @@ import {
   type CodigoPorId,
   type ContagemLinha,
   type EquipeLinha,
+  type EventoLinha,
   type GrupoLinha,
   type PedidoLinha,
   type RemessaLinha,
@@ -32,6 +35,7 @@ import {
   coberturaDasBases,
   ehCodigoBase,
   validarAnexo,
+  validarFoto,
   type CodigoBase,
   type CodigoLocal,
   type Colaborador,
@@ -41,6 +45,7 @@ import {
   type Divergencia,
   type Equipe,
   type Estoques,
+  type Evento,
   type Grupo,
   type ItemDespacho,
   type ItemRetirada,
@@ -90,7 +95,9 @@ export type DadosArmazem = {
   motivos: MotivoReducao[]
   alertas: CodigoLocal[]
   cobertura: { base: CodigoBase; dias: number }[]
+  /** Reservas ativas (a carteira); as que saíram do GDIS ficam em reservasArquivadas. */
   reservas: Reserva[]
+  reservasArquivadas: Reserva[]
   contagens: Contagem[]
   /** Disponível do 211 por código (físico − separado). */
   disponivel211: Map<string, number>
@@ -120,6 +127,15 @@ type Contexto = DadosArmazem & {
   devolverContagem: (id: string, motivo: string) => Promise<void>
   cancelarContagem: (id: string, motivo: string) => Promise<void>
   importarReservas: (linhas: LinhaReserva[], simular: boolean) => Promise<ResultadoReservas>
+  arquivarReserva: (numero: string, motivo: string) => Promise<void>
+  reativarReserva: (numero: string) => Promise<void>
+  anexarFotoDespacho: (despachoId: string, arquivo: File) => Promise<void>
+  /** Links temporários das fotos do despacho, na ordem dos caminhos. */
+  linksDasFotos: (caminhos: string[]) => Promise<string[]>
+  /** Histórico de um documento: os eventos dele e os que apontam para ele. */
+  historicoDe: (id: string) => Promise<Evento[]>
+  /** Inventários de um local (contagens e ajustes), do mais recente ao mais antigo. */
+  inventariosDe: (local: CodigoLocal) => Promise<Evento[]>
 }
 
 const VAZIO: DadosArmazem = {
@@ -138,6 +154,7 @@ const VAZIO: DadosArmazem = {
   alertas: [],
   cobertura: [],
   reservas: [],
+  reservasArquivadas: [],
   contagens: [],
   disponivel211: new Map(),
   basesDoOperador: [],
@@ -197,7 +214,7 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
           .neq('status', 'cancelado'),
         supabase
           .from('remessas')
-          .select(`id, numero, codigo, status, destino_id, enviado_em, enviado_por, data_recebimento, conferido_por_nome, recebido_registrado_em, veiculo, observacao, pedidos(numero, codigo), remessa_itens(material_id, qtd_enviada, qtd_recebida, ${MATERIAL}), ${GUIA}`)
+          .select(`id, numero, codigo, status, destino_id, enviado_em, enviado_por, data_recebimento, conferido_por_nome, recebido_registrado_em, veiculo, observacao, pedidos(numero, codigo), remessa_itens(material_id, qtd_enviada, qtd_recebida, ${MATERIAL}), ${GUIA}, remessa_fotos(caminho, enviada_em, enviada_por)`)
           .eq('origem_id', id211)
           .or(`status.in.(em_transito,com_divergencia),enviado_em.gte.${desde}`),
         supabase
@@ -208,10 +225,10 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
         supabase.from('equipes').select('id, nome, frota, grupo_id, origem_id, equipe_locais(almox_id)').eq('ativa', true),
         supabase.from('v_colaboradores').select('id, nome, matricula, equipe_id, ativo'),
         supabase.from('v_divergencias_abertas').select('remessa_item_id, remessa_numero, remessa_codigo, destino_codigo, descricao, unidade, motivo_divergencia, diferenca, qtd_em_aberto, dias_em_aberto'),
-        supabase.from('motivos_reducao').select('descricao, exige_texto').eq('ativo', true).order('ordem'),
+        supabase.from('motivos_reducao').select('descricao, exige_texto, uso').eq('ativo', true).order('ordem'),
         supabase.from('v_usuarios').select('id, nome'),
         // Reservas: o RLS devolve vazio para quem não vê.
-        supabase.from('reservas').select(`numero, data_reserva, importada_em, atualizada_em, reserva_itens(qtd_autorizada, qtd_retirada, ${MATERIAL})`),
+        supabase.from('reservas').select(`id, numero, data_reserva, importada_em, atualizada_em, arquivada_em, arquivada_por, motivo_arquivamento, reserva_itens(qtd_autorizada, qtd_retirada, ${MATERIAL})`),
         supabase.from('contagens').select(`id, codigo, almox_id, status, aberta_em, observacao, motivo_devolucao, contagem_itens(material_id, qtd_contada, ${MATERIAL})`).in('status', ['aberta', 'enviada']),
       ])
       for (const r of [grupos, consumoRes, pedidos, remessas, saidas, equipes, colaboradores, divergencias, motivos, usuarios, reservas, contagens]) if (r.error) throw r.error
@@ -226,6 +243,7 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       const disponivel = new Map((disponivelRes.error ? [] : (disponivelRes.data ?? [])).map((d) => [d.codigo_sap, Number(d.disponivel)]))
       const separados = (separadoRes.error ? [] : (separadoRes.data ?? [])) as SeparadoLinha[]
       const listaDivergencias = montarDivergencias(divergencias.data ?? [])
+      const todasReservas = montarReservas((reservas.data ?? []) as unknown as ReservaLinha[], new Date(), nomes)
       const basesDoOperador = linhasGrupo
         .filter((g) => meuId && g.operador_base_id === meuId)
         .flatMap((g) => g.grupo_locais.map((l) => codigoDe.get(l.almox_id) ?? ''))
@@ -243,10 +261,11 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
         equipes: montarEquipes(linhasEquipe, linhasGrupo, linhasColab, codigoDe),
         colaboradores: montarColaboradores(linhasColab, linhasEquipe, linhasGrupo),
         divergencias: listaDivergencias,
-        motivos: (motivos.data ?? []).map((m) => ({ descricao: m.descricao, exigeTexto: m.exige_texto })),
+        motivos: (motivos.data ?? []).map((m) => ({ descricao: m.descricao, exigeTexto: m.exige_texto, uso: m.uso === 'cancelamento' ? 'cancelamento' : 'reducao' })),
         alertas: basesComAlerta(listaDivergencias),
         cobertura: coberturaDasBases(estoques, consumos),
-        reservas: montarReservas((reservas.data ?? []) as unknown as ReservaLinha[]),
+        reservas: todasReservas.filter((r) => !r.arquivada),
+        reservasArquivadas: todasReservas.filter((r) => r.arquivada),
         contagens: montarContagens((contagens.data ?? []) as unknown as ContagemLinha[], codigoDe),
         disponivel211: disponivel,
         basesDoOperador,
@@ -410,6 +429,63 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
     [recarregar],
   )
 
+  const arquivarReserva = useCallback(
+    async (numero: string, motivo: string) => {
+      await rpc(supabase.rpc('rpc_arquivar_reserva', { p_numero: numero, p_motivo: motivo }))
+      await recarregar()
+    },
+    [recarregar],
+  )
+  const reativarReserva = useCallback(
+    async (numero: string) => {
+      await rpc(supabase.rpc('rpc_reativar_reserva', { p_numero: numero }))
+      await recarregar()
+    },
+    [recarregar],
+  )
+
+  const anexarFotoDespacho = useCallback(
+    async (despachoId: string, arquivo: File) => {
+      const v = validarFoto(arquivo)
+      if ('erro' in v) throw new Error(v.erro)
+      const caminho = `${despachoId}/${novoId()}.${v.extensao}`
+      const envio = await supabase.storage.from('despachos').upload(caminho, arquivo, { contentType: v.tipo, upsert: false })
+      if (envio.error) throw envio.error
+      await rpc(supabase.rpc('rpc_registrar_foto_despacho', { p_remessa_id: despachoId, p_caminho: caminho }))
+      await recarregar()
+    },
+    [recarregar],
+  )
+  const linksDasFotos = useCallback(async (caminhos: string[]) => {
+    if (!caminhos.length) return []
+    const { data, error } = await supabase.storage.from('despachos').createSignedUrls(caminhos, 600)
+    if (error) throw error
+    return caminhos.map((c) => data.find((d) => d.path === c)?.signedUrl ?? '')
+  }, [])
+
+  const lerEventos = useCallback(
+    async <T,>(consulta: PromiseLike<{ data: T; error: unknown }>) => montarEventos(((await rpc(consulta)) ?? []) as unknown as EventoLinha[], codigoDe),
+    [codigoDe],
+  )
+  const historicoDe = useCallback(
+    (id: string) => lerEventos(supabase.from('eventos').select(COLUNAS_EVENTO).or(`entidade_id.eq.${id},relacionado_id.eq.${id}`).order('ocorrido_em').order('id')),
+    [lerEventos],
+  )
+  const inventariosDe = useCallback(
+    (local: CodigoLocal) =>
+      lerEventos(
+        supabase
+          .from('eventos')
+          .select(COLUNAS_EVENTO)
+          .eq('entidade', 'inventario')
+          .eq('almox_id', idPorCodigo.get(local) ?? '')
+          .order('ocorrido_em', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(200),
+      ),
+    [lerEventos, idPorCodigo],
+  )
+
   const valor = useMemo<Contexto>(
     () => ({
       ...dados,
@@ -431,8 +507,14 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       devolverContagem,
       cancelarContagem,
       importarReservas,
+      arquivarReserva,
+      reativarReserva,
+      anexarFotoDespacho,
+      linksDasFotos,
+      historicoDe,
+      inventariosDe,
     }),
-    [dados, poderes, recarregar, criarSolicitacao, aprovarSolicitacao, despacharSolicitacao, cancelarSolicitacao, criarDespacho, registrarRetirada, anexarGuia, linkDaGuia, definirOrigem, abrirContagem, salvarContagem, enviarContagem, aprovarContagem, devolverContagem, cancelarContagem, importarReservas],
+    [dados, poderes, recarregar, criarSolicitacao, aprovarSolicitacao, despacharSolicitacao, cancelarSolicitacao, criarDespacho, registrarRetirada, anexarGuia, linkDaGuia, definirOrigem, abrirContagem, salvarContagem, enviarContagem, aprovarContagem, devolverContagem, cancelarContagem, importarReservas, arquivarReserva, reativarReserva, anexarFotoDespacho, linksDasFotos, historicoDe, inventariosDe],
   )
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

@@ -28,11 +28,14 @@ import {
   type Equipe,
   type Indicador,
   type NivelItem,
+  type Reserva,
   type Retirada,
   type Solicitacao,
 } from './modelo'
 import type { DocumentoGuia } from './Guia'
+import { HistoricoDocumento } from './Historico'
 import { MOLA } from './movimento'
+import { GavetaSeparacao } from './Separacao'
 import { ROTULO_SITUACAO, SELO_CAPACIDADE, SELO_NIVEL, subtituloLocal, TEXTO_CAPACIDADE, TEXTO_NIVEL, TOM_NIVEL, TOM_SITUACAO, type TomTrilho } from './rotulos'
 
 // ---------------------------------------------------------------------------
@@ -684,6 +687,7 @@ type BaseGaveta =
   | { tipo: 'reserva'; numero: string }
   | { tipo: 'divergencias' }
   | { tipo: 'equipes' }
+  | { tipo: 'separacao' }
 export type ConteudoGaveta = BaseGaveta & { voltar?: ConteudoGaveta }
 
 /** O que abre na janela grande do centro (ver Detalhes.tsx). `voltar` guarda a janela anterior. */
@@ -702,6 +706,8 @@ type BaseJanela =
   | { tipo: 'novaSolicitacao'; base?: CodigoBase }
   | { tipo: 'contagem'; codigo: CodigoLocal }
   | { tipo: 'importarReservas' }
+  | { tipo: 'estoqueLocais' }
+  | { tipo: 'inventarios'; codigo: CodigoLocal }
 export type ConteudoJanela = BaseJanela & { voltar?: ConteudoJanela }
 
 const TITULOS: Record<ConteudoGaveta['tipo'], string> = {
@@ -713,6 +719,7 @@ const TITULOS: Record<ConteudoGaveta['tipo'], string> = {
   reserva: 'Reserva',
   divergencias: 'Divergências abertas',
   equipes: 'Equipes',
+  separacao: 'Separação no 211',
 }
 
 function tituloGaveta(c: ConteudoGaveta) {
@@ -815,7 +822,7 @@ function LinhaLocal({ codigo, nome, indice, voltar, onAbrir }: { codigo: CodigoL
 }
 
 function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solicitacoes, despachos, retiradas, equipes }: { conteudo: ConteudoGaveta } & AcoesGaveta) {
-  const { estoques, grupos, divergencias, colaboradores, reservas, contagens, poderes } = useDados()
+  const { estoques, grupos, divergencias, colaboradores, reservas, reservasArquivadas, contagens, poderes } = useDados()
   switch (conteudo.tipo) {
     case 'local': {
       const linhas = estoques[conteudo.codigo] ?? []
@@ -846,6 +853,11 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
             </div>
           </div>
           <BotaoContagem codigo={conteudo.codigo} contagem={contagens.find((c) => c.local === conteudo.codigo)} pode={poderes.gestao || poderes.bases.includes(conteudo.codigo as CodigoBase)} onAmpliar={onAmpliar} />
+          <button type="button" className="linha-simples" onClick={() => onAmpliar({ tipo: 'inventarios', codigo: conteudo.codigo })}>
+            <Icone nome="relogio" />
+            <span className="corta">Histórico de inventários</span>
+            <Icone nome="seguir" />
+          </button>
           <div className="lista-estoque">
             {ordenadas.length === 0 && <p className="vazio-v2">Sem inventário lançado neste local. Lance a contagem de inventário.</p>}
             {ordenadas.map((l, i) => {
@@ -875,6 +887,11 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
       let indice = 0
       return (
         <>
+          <button type="button" className="botao-v2 claro baixo" onClick={() => onAmpliar({ tipo: 'estoqueLocais' })}>
+            <span className="botao-v2-texto">
+              <Icone nome="caixa" /> Todos os locais lado a lado
+            </span>
+          </button>
           <section className="grupo-lista">
             <h3>211 Geral</h3>
             <div className="lista-simples">
@@ -956,53 +973,9 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
         </>
       )
     case 'reservas':
-      return (
-        <>
-          <p className="explica">Reserva é a carteira de material que a CEMIG autorizou retirar no 3256. Mostra o saldo que ainda pode ser retirado, não o que existe fisicamente lá.</p>
-          {poderes.importaReservas && (
-            <button type="button" className="botao-v2 baixo" onClick={() => onAmpliar({ tipo: 'importarReservas' })}>
-              <span className="botao-v2-texto">
-                <Icone nome="documento" /> Importar planilha do SAP
-              </span>
-            </button>
-          )}
-          <div className="lista-simples">
-            {reservas.length === 0 && <p className="vazio-v2">Nenhuma reserva CEMIG importada.</p>}
-            {reservas.map((r, i) => {
-              const autorizado = r.itens.reduce((t, x) => t + x.autorizado, 0)
-              const retirado = r.itens.reduce((t, x) => t + x.retirado, 0)
-              const comSaldo = r.itens.filter((x) => saldoReserva(x) > 0).length
-              const pct = autorizado ? Math.round((retirado / autorizado) * 100) : 0
-              return (
-                <motion.button
-                  key={r.numero}
-                  type="button"
-                  className="linha-cartao clicavel"
-                  onClick={() => onAbrir({ tipo: 'reserva', numero: r.numero, voltar: conteudo })}
-                  initial={{ opacity: 0, x: 16 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: Math.min(i * 0.04, 0.6) }}
-                >
-                  <div className="linha-estoque-topo">
-                    <span className="mono">{r.numero}</span>
-                    <span className={`selo ${r.alerta ? 'alerta' : 'reserva'}`}>{r.alerta ? `Aberta há ${r.dias} dias` : 'Ativa'}</span>
-                  </div>
-                  <span className="sec peq">
-                    {comSaldo} de {r.itens.length} materiais com saldo a retirar · desde {r.aberta}
-                  </span>
-                  <div className="rotulo-trilho">
-                    <span>Retirado</span>
-                    <span className="sec">{pct}%</span>
-                  </div>
-                  <Trilho pct={pct} tom={r.alerta ? 'alerta' : 'ok'} />
-                </motion.button>
-              )
-            })}
-          </div>
-        </>
-      )
+      return <GavetaReservas reservas={reservas} arquivadas={reservasArquivadas} conteudo={conteudo} onAbrir={onAbrir} onAmpliar={onAmpliar} podeImportar={poderes.importaReservas} />
     case 'reserva': {
-      const r = reservas.find((x) => x.numero === conteudo.numero)
+      const r = reservas.find((x) => x.numero === conteudo.numero) ?? reservasArquivadas.find((x) => x.numero === conteudo.numero)
       if (!r) return <p className="vazio-v2">Reserva não encontrada. Volte e escolha outra.</p>
       return (
         <>
@@ -1048,6 +1021,8 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
               )
             })}
           </div>
+          {poderes.veReservas && <ArquivarReserva r={r} />}
+          {r.id && <HistoricoDocumento id={r.id} />}
         </>
       )
     }
@@ -1072,6 +1047,8 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
       return <GavetaSolicitacoes solicitacoes={solicitacoes} onAmpliar={onAmpliar} podeCriar={poderes.bases.length > 0} />
     case 'equipes':
       return <GavetaEquipes equipes={equipes} onAmpliar={onAmpliar} colaboradores={colaboradores} />
+    case 'separacao':
+      return <GavetaSeparacao solicitacoes={solicitacoes} onAmpliar={onAmpliar} />
   }
 }
 
@@ -1185,5 +1162,139 @@ function GavetaEquipes({ equipes, onAmpliar, colaboradores }: { equipes: Equipe[
         {lista.length === 0 && <p className="vazio-v2">Nenhuma equipe encontrada.</p>}
       </div>
     </>
+  )
+}
+
+/** Carteira de reservas CEMIG: as ativas; as que saíram do GDIS ficam em "Arquivadas". */
+function GavetaReservas({
+  reservas,
+  arquivadas,
+  conteudo,
+  onAbrir,
+  onAmpliar,
+  podeImportar,
+}: {
+  reservas: Reserva[]
+  arquivadas: Reserva[]
+  conteudo: ConteudoGaveta
+  onAbrir: (c: ConteudoGaveta) => void
+  onAmpliar: (j: ConteudoJanela) => void
+  podeImportar: boolean
+}) {
+  const [verArquivadas, setVerArquivadas] = useState(false)
+  const lista = verArquivadas ? arquivadas : reservas
+  return (
+    <>
+      <p className="explica">Reserva é a carteira de material que a CEMIG autorizou retirar no 3256. Mostra o saldo que ainda pode ser retirado, não o que existe fisicamente lá.</p>
+      {podeImportar && (
+        <button type="button" className="botao-v2 baixo" onClick={() => onAmpliar({ tipo: 'importarReservas' })}>
+          <span className="botao-v2-texto">
+            <Icone nome="documento" /> Importar planilha do SAP
+          </span>
+        </button>
+      )}
+      <div className="chips-v2" role="group" aria-label="Reservas">
+        <button type="button" className="chip-v2" aria-pressed={!verArquivadas} onClick={() => setVerArquivadas(false)}>
+          Ativas <span className="sec">{reservas.length}</span>
+        </button>
+        <button type="button" className="chip-v2" aria-pressed={verArquivadas} onClick={() => setVerArquivadas(true)}>
+          Arquivadas <span className="sec">{arquivadas.length}</span>
+        </button>
+      </div>
+      <div className="lista-simples">
+        {lista.length === 0 && <p className="vazio-v2">{verArquivadas ? 'Nenhuma reserva arquivada.' : 'Nenhuma reserva CEMIG ativa.'}</p>}
+        {lista.map((r, i) => {
+          const autorizado = r.itens.reduce((t, x) => t + x.autorizado, 0)
+          const retirado = r.itens.reduce((t, x) => t + x.retirado, 0)
+          const comSaldo = r.itens.filter((x) => saldoReserva(x) > 0).length
+          const pct = autorizado ? Math.round((retirado / autorizado) * 100) : 0
+          return (
+            <motion.button
+              key={r.numero}
+              type="button"
+              className="linha-cartao clicavel"
+              onClick={() => onAbrir({ tipo: 'reserva', numero: r.numero, voltar: conteudo })}
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: Math.min(i * 0.04, 0.6) }}
+            >
+              <div className="linha-estoque-topo">
+                <span className="mono">{r.numero}</span>
+                <span className={`selo ${r.arquivada ? 'neutro' : r.alerta ? 'alerta' : 'reserva'}`}>{r.arquivada ? 'Arquivada' : r.alerta ? `Aberta há ${r.dias} dias` : 'Ativa'}</span>
+              </div>
+              <span className="sec peq">
+                {r.arquivada ? `Arquivada em ${r.arquivada.em} · ${r.arquivada.motivo}` : `${comSaldo} de ${r.itens.length} materiais com saldo a retirar · desde ${r.aberta}`}
+              </span>
+              <div className="rotulo-trilho">
+                <span>Retirado</span>
+                <span className="sec">{pct}%</span>
+              </div>
+              <Trilho pct={pct} tom={r.alerta ? 'alerta' : 'ok'} />
+            </motion.button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+/** Arquivar a reserva que saiu do GDIS (ou reativar a arquivada por engano). */
+function ArquivarReserva({ r }: { r: Reserva }) {
+  const { arquivarReserva, reativarReserva } = useDados()
+  const [aberto, setAberto] = useState(false)
+  const [motivo, setMotivo] = useState('Reserva retirada do GDIS')
+  const [erro, setErro] = useState<string | null>(null)
+  const [gravando, setGravando] = useState(false)
+  const executar = async (fn: () => Promise<void>) => {
+    setGravando(true)
+    setErro(null)
+    try {
+      await fn()
+      setAberto(false)
+    } catch (e) {
+      setErro(mensagemErro(e))
+    } finally {
+      setGravando(false)
+    }
+  }
+  return (
+    <section className="secao-janela" aria-label="Arquivamento da reserva">
+      {r.arquivada ? (
+        <>
+          <p className="nota-v2">
+            Arquivada em {r.arquivada.em} por {r.arquivada.por}: {r.arquivada.motivo}
+          </p>
+          <button type="button" className="botao-v2 claro baixo" onClick={() => void executar(() => reativarReserva(r.numero))} disabled={gravando}>
+            Reativar reserva
+          </button>
+        </>
+      ) : aberto ? (
+        <div className="pilha">
+          <label className="campo-bloco">
+            <span>Motivo do arquivamento</span>
+            <input className="campo-texto" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+          </label>
+          <div className="dupla-botoes">
+            <button type="button" className="botao-v2 baixo" onClick={() => void executar(() => arquivarReserva(r.numero, motivo))} disabled={gravando || !motivo.trim()}>
+              {gravando ? 'Arquivando…' : 'Confirmar arquivamento'}
+            </button>
+            <button type="button" className="botao-v2 claro baixo" onClick={() => setAberto(false)}>
+              Voltar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="botao-v2 claro baixo" onClick={() => setAberto(true)}>
+          <span className="botao-v2-texto">
+            <Icone nome="lixo" /> Arquivar (saiu do GDIS)
+          </span>
+        </button>
+      )}
+      {erro && (
+        <p className="erro-v2" role="alert">
+          {erro}
+        </p>
+      )}
+    </section>
   )
 }

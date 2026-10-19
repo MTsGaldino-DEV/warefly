@@ -12,9 +12,10 @@ import { Mapa } from './Mapa'
 import { indicadores, naFila, RECURSOS, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
 import { CartoesGraficos, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
 
-type AbaMenu = 'solicitacoes' | 'despachos' | 'estoque' | 'reservas' | 'equipes' | 'divergencias'
+type AbaMenu = 'solicitacoes' | 'separacao' | 'despachos' | 'estoque' | 'reservas' | 'equipes' | 'divergencias'
 const MENU: { tipo: AbaMenu; rotulo: string }[] = [
   { tipo: 'solicitacoes', rotulo: 'Solicitações' },
+  { tipo: 'separacao', rotulo: 'Separação' },
   { tipo: 'despachos', rotulo: 'Despachos' },
   { tipo: 'estoque', rotulo: 'Estoque' },
   ...(RECURSOS.reservas ? [{ tipo: 'reservas' as const, rotulo: 'Reservas' }] : []),
@@ -48,8 +49,8 @@ function Inicio() {
   const { perfil, rotuloPerfil, sair, ehAdmin, ehGestora } = useSessao()
   const dados = useDados()
   const { despachos, retiradas, equipes, solicitacoes, divergencias, grupos, poderes } = dados
-  // Reservas só para quem vê (operador do 211, gestão, admin).
-  const menu = MENU.filter((m) => m.tipo !== 'reservas' || poderes.veReservas)
+  // Reservas só para quem vê (operador do 211, gestão, admin); separação só para quem opera o 211.
+  const menu = MENU.filter((m) => (m.tipo !== 'reservas' || poderes.veReservas) && (m.tipo !== 'separacao' || poderes.opera211))
   const navegar = useNavigate()
   const [gaveta, setGaveta] = useState<ConteudoGaveta | null>(null)
   // Sub-base aberta no mapa (mostra as equipes com origem nela); null = mapa geral.

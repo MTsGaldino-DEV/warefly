@@ -54,7 +54,9 @@ import { Busca, Chave, MultiSelecao, Ordenar } from './Filtros'
 import { Bloco, Cab, MensagemErro, MolduraContexto, type Moldura } from './Moldura'
 import type { DocumentoGuia } from './Guia'
 import { MOLA } from './movimento'
+import { FotosDespacho, HistoricoDocumento, JanelaInventarios } from './Historico'
 import { JanelaContagem, JanelaImportarReservas, JanelaNovaSolicitacao } from './Operacao'
+import { JanelaEstoqueLocais } from './Separacao'
 import { CampoGuiaAssinada, Contador, Icone, Trilho, type ConteudoJanela } from './Paineis'
 import { CLASSE_DECISAO, ROTULO_SITUACAO, SELO_CAPACIDADE, SELO_NIVEL, subtituloLocal, TEXTO_CAPACIDADE, TEXTO_NIVEL, TEXTO_NIVEL_CARRO, TOM_NIVEL, TOM_SITUACAO } from './rotulos'
 
@@ -114,6 +116,10 @@ function rotuloJanela(c: ConteudoJanela, solicitacoes: Solicitacao[]): string {
       return `contagem de ${nomeLocal(c.codigo)}`
     case 'importarReservas':
       return 'importar reservas'
+    case 'estoqueLocais':
+      return 'estoque por local'
+    case 'inventarios':
+      return `inventários de ${c.codigo === '211' ? '211 Geral' : nomeLocal(c.codigo)}`
   }
 }
 
@@ -220,6 +226,10 @@ function ConteudoDaJanela({ conteudo, ...p }: Acoes & { conteudo: ConteudoJanela
       return <JanelaContagem codigo={conteudo.codigo} onFechar={p.onFechar} />
     case 'importarReservas':
       return <JanelaImportarReservas onFechar={p.onFechar} />
+    case 'estoqueLocais':
+      return <JanelaEstoqueLocais onFechar={p.onFechar} onAbrir={p.onAbrir} />
+    case 'inventarios':
+      return <JanelaInventarios codigo={conteudo.codigo} onFechar={p.onFechar} />
     case 'historico':
       return <JanelaHistorico {...p} />
     case 'novoDespacho':
@@ -249,7 +259,9 @@ function Seriais({ seriais }: { seriais?: string[] }) {
 const despachoDe = (s: Solicitacao, despachos: Despacho[]): Despacho | undefined => (s.despacho ? despachos.find((d) => d.numero === s.despacho) : undefined)
 
 function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Acoes & { s: Solicitacao }) {
-  const { estoques, motivos: motivosReducao, poderes, aprovarSolicitacao, cancelarSolicitacao } = useDados()
+  const { estoques, motivos: todosMotivos, poderes, aprovarSolicitacao, cancelarSolicitacao } = useDados()
+  const motivosReducao = todosMotivos.filter((m) => m.uso === 'reducao')
+  const motivosCancelamento = todosMotivos.filter((m) => m.uso === 'cancelamento')
   const despacho = despachoDe(s, despachos)
   const gerado = !naFila(s) && despacho ? despacho : undefined
   // Quem não aprova (a base) acompanha a solicitação sem editar.
@@ -257,6 +269,7 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
   const [veiculo, setVeiculo] = useState('')
   const [cancelando, setCancelando] = useState(false)
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
+  const [textoCancelamento, setTextoCancelamento] = useState('')
   const [qtds, setQtds] = useState<Record<string, number>>(() => Object.fromEntries(s.itens.map((i) => [i.codigo, i.aprovado])))
   const [motivos, setMotivos] = useState<Record<string, string>>({})
   const [obs, setObs] = useState<Record<string, string>>({})
@@ -314,11 +327,14 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
   }
 
   async function cancelar() {
-    if (!motivoCancelamento.trim()) return setErro('Informe o motivo do cancelamento.')
+    if (!motivoCancelamento) return setErro('Escolha o motivo do cancelamento.')
+    const exige = motivosCancelamento.find((m) => m.descricao === motivoCancelamento)?.exigeTexto ?? !motivosCancelamento.length
+    if (exige && !textoCancelamento.trim()) return setErro('O motivo escolhido precisa de explicação. Escreva no campo abaixo da escolha.')
+    const motivo = [motivoCancelamento, textoCancelamento.trim()].filter(Boolean).join(' · ')
     setGravando(true)
     setErro(null)
     try {
-      await cancelarSolicitacao(s, motivoCancelamento.trim())
+      await cancelarSolicitacao(s, motivo)
       onFechar()
     } catch (e) {
       setErro(mensagemErro(e))
@@ -459,6 +475,7 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
               <textarea rows={2} value={obsGeral} onChange={(e) => setObsGeral(e.target.value)} placeholder="Ex.: combinar entrega com o supervisor, material chega na quinta" />
             </label>
           )}
+          <HistoricoDocumento id={s.id} />
         </div>
 
         <aside className="janela-lateral">
@@ -508,16 +525,33 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
           {!somenteLeitura && (
             <>
               {s.situacao === 'aguardando' && (
-                <motion.button type="button" className="botao-v2 claro" onClick={() => void gerar('separar')} whileTap={{ scale: 0.97 }} disabled={gravando}>
-                  Aprovar e separar
-                </motion.button>
+                <>
+                  <motion.button type="button" className="botao-v2 claro" onClick={() => void gerar('separar')} whileTap={{ scale: 0.97 }} disabled={gravando}>
+                    Aprovar e separar
+                  </motion.button>
+                  <p className="nota-v2">Aprovar e separar reserva o material para esta base (sai do disponível das outras) e manda para a lista de Separação do 211. O despacho é gerado depois, quando o material estiver na caminhonete.</p>
+                </>
               )}
               <motion.button type="button" className="botao-v2" onClick={() => void gerar('despachar')} whileTap={{ scale: 0.97 }} disabled={gravando}>
                 {gravando ? 'Gravando…' : s.situacao === 'aprovada' ? 'Gerar despacho' : 'Aprovar e gerar despacho'}
               </motion.button>
               {cancelando ? (
                 <div className="pilha">
-                  <input className="campo-texto" value={motivoCancelamento} onChange={(e) => setMotivoCancelamento(e.target.value)} placeholder="Motivo do cancelamento" aria-label="Motivo do cancelamento" />
+                  {motivosCancelamento.length > 0 && (
+                    <select className="seletor-v2" value={motivoCancelamento} onChange={(e) => setMotivoCancelamento(e.target.value)} aria-label="Motivo do cancelamento">
+                      <option value="">Escolha o motivo do cancelamento</option>
+                      {motivosCancelamento.map((m) => (
+                        <option key={m.descricao}>{m.descricao}</option>
+                      ))}
+                    </select>
+                  )}
+                  <input
+                    className="campo-texto"
+                    value={motivosCancelamento.length ? textoCancelamento : motivoCancelamento}
+                    onChange={(e) => (motivosCancelamento.length ? setTextoCancelamento(e.target.value) : setMotivoCancelamento(e.target.value))}
+                    placeholder={motivosCancelamento.length ? 'Explicação (obrigatória em "Outro")' : 'Motivo do cancelamento'}
+                    aria-label={motivosCancelamento.length ? 'Explicação do cancelamento' : 'Motivo do cancelamento'}
+                  />
                   <button type="button" className="botao-v2 claro" onClick={() => void cancelar()} disabled={gravando}>
                     Confirmar cancelamento
                   </button>
@@ -628,6 +662,8 @@ function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho 
           })}
         </div>
         <CampoGuiaAssinada doc={docDoDespacho(d)} bloco />
+        <FotosDespacho d={d} />
+        <HistoricoDocumento id={d.id} />
         <div className="janela-acoes">
           {solicitacao && (
             <button type="button" className="botao-v2 claro" onClick={() => onAbrir({ tipo: 'analise', id: solicitacao.id })}>
@@ -709,6 +745,7 @@ function JanelaRetirada({ r, equipes, retiradas, onGuia, onAbrir, onFechar }: Ac
         </div>
         {r.observacao && <p className="nota-v2">Observação: {r.observacao}</p>}
         <CampoGuiaAssinada doc={docDaRetirada(r)} bloco />
+        <HistoricoDocumento id={r.id} />
         <div className="janela-acoes">
           {r.retiradoPor && (
             <button type="button" className="botao-v2 claro" onClick={() => onAbrir({ tipo: 'historicoRetiradas', matricula: r.retiradoPor })}>
