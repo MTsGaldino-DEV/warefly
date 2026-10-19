@@ -16,28 +16,27 @@ import {
 import '@xyflow/react/dist/base.css'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useMemo } from 'react'
+import { useDados } from './DadosArmazem'
 import {
-  BASES,
-  BASES_COM_ALERTA,
   equipesDaOrigem,
   estoqueDoCarro,
-  estoqueDoLocal,
-  GRUPOS,
   nivelDaEquipe,
   nivelDasEquipes,
   nivelDoLocal,
   nomeLocal,
-  RESERVAS,
+  RECURSOS,
   retiradaPendente,
   RETIRAM_DO_211,
   type CodigoBase,
   type CodigoLocal,
   type Despacho,
   type Equipe,
+  type Estoques,
+  type Grupo,
   type Nivel,
   type NivelItem,
   type Retirada,
-} from './exemplo'
+} from './modelo'
 import { MOLA } from './movimento'
 import { Icone } from './Paineis'
 
@@ -94,11 +93,11 @@ const LIMITE_PECAS: CoordinateExtent = [
   [1600, 620],
 ]
 
-function posicoesBases() {
+function posicoesBases(grupos: Grupo[]) {
   const x: Partial<Record<CodigoBase, number>> = {}
   const centroGrupo: Record<string, number> = {}
   let cursor = 0
-  for (const g of GRUPOS) {
+  for (const g of grupos) {
     const inicio = cursor
     for (const b of g.bases) {
       x[b] = cursor
@@ -113,7 +112,7 @@ function posicoesBases() {
 
 /** equipes = pior carro com origem no local (aviso no mapa geral); null quando todos estão normais. */
 type Dados211 = { materiais: number; nivel: Nivel; ativo: boolean; equipes: NivelItem | null }
-type DadosReserva = { alerta: boolean }
+type DadosReserva = { ativo: boolean }
 type DadosJuncao = { rotulo?: string }
 type DadosBase = { codigo: CodigoBase; nome: string; nivel: Nivel; divergencia: boolean; ativo: boolean; equipes: NivelItem | null }
 type NoMapa =
@@ -125,47 +124,45 @@ type NoMapa =
 type DadosAresta = { alerta?: boolean; reserva?: boolean; ativo?: boolean; despacho?: Despacho; atraso?: number }
 type ArestaMapa = Edge<DadosAresta, 'rede'>
 
-function nosPadrao(ativos: Set<CodigoBase>): NoMapa[] {
-  const { x, centroGrupo, centro } = posicoesBases()
+/** Posições e desenho fixo. O que muda com os dados (nível, alerta, despacho) entra em nosVisiveis. */
+function nosPadrao(grupos: Grupo[]): NoMapa[] {
+  const { x, centroGrupo, centro } = posicoesBases(grupos)
   const nos: NoMapa[] = [
-    { id: '3256', type: 'reserva', position: { x: 40, y: 50 }, data: { alerta: RESERVAS.some((r) => r.alerta) } },
-    {
-      id: '211',
-      type: 'geral',
-      position: { x: centro - LARGURA_211 / 2, y: Y_211 },
-      data: { materiais: estoqueDoLocal('211').length, nivel: nivelDoLocal(estoqueDoLocal('211')), ativo: ativos.size > 0, equipes: null },
-    },
+    { id: '3256', type: 'reserva', position: { x: 40, y: 50 }, data: { ativo: RECURSOS.reservas } },
+    { id: '211', type: 'geral', position: { x: centro - LARGURA_211 / 2, y: Y_211 }, data: { materiais: 0, nivel: 'sem', ativo: false, equipes: null } },
     { id: 'j0', type: 'juncao', position: { x: centro - MEIA_JUNCAO, y: Y_TRONCO }, data: {} },
-    ...GRUPOS.map((g): NoMapa => ({ id: `j-${g.id}`, type: 'juncao', position: { x: centroGrupo[g.id] - MEIA_JUNCAO, y: Y_GRUPO }, data: { rotulo: g.rotulo } })),
-    ...BASES.map((b): NoMapa => ({
-      id: `base-${b.codigo}`,
-      type: 'base',
-      position: { x: x[b.codigo], y: Y_BASE },
-      data: { codigo: b.codigo, nome: b.nome, nivel: nivelDoLocal(estoqueDoLocal(b.codigo)), divergencia: BASES_COM_ALERTA.includes(b.codigo), ativo: ativos.has(b.codigo), equipes: null },
-    })),
+    ...grupos.map((g): NoMapa => ({ id: `j-${g.id}`, type: 'juncao', position: { x: centroGrupo[g.id] - MEIA_JUNCAO, y: Y_GRUPO }, data: { rotulo: g.rotulo } })),
+    ...grupos.flatMap((g) =>
+      g.bases.map((codigo): NoMapa => ({
+        id: `base-${codigo}`,
+        type: 'base',
+        position: { x: x[codigo], y: Y_BASE },
+        data: { codigo, nome: nomeLocal(codigo), nivel: 'sem', divergencia: false, ativo: false, equipes: null },
+      })),
+    ),
   ]
   const salvas = lerPosicoes()
   return nos.map((n) => (salvas[n.id] ? { ...n, position: salvas[n.id] } : n))
 }
 
 /** Linha acesa só onde há despacho ativo; o resto da rede fica apagado. */
-function arestasPadrao(despachos: Despacho[]): ArestaMapa[] {
+function arestasPadrao(grupos: Grupo[], despachos: Despacho[], alertas: CodigoLocal[]): ArestaMapa[] {
   const ativos = new Set(despachos.map((d) => d.base))
   const grupoAtivo = (bases: CodigoBase[]) => bases.some((b) => ativos.has(b))
   const arestas: ArestaMapa[] = [
     { id: 'e-3256', source: '3256', target: '211', targetHandle: 'esq', type: 'rede', data: { reserva: true, ativo: true } },
     { id: 'e-tronco', source: '211', sourceHandle: 'baixo', target: 'j0', type: 'rede', data: { ativo: ativos.size > 0 } },
-    ...GRUPOS.map((g): ArestaMapa => ({ id: `e-${g.id}`, source: 'j0', target: `j-${g.id}`, type: 'rede', data: { ativo: grupoAtivo(g.bases) } })),
+    ...grupos.map((g): ArestaMapa => ({ id: `e-${g.id}`, source: 'j0', target: `j-${g.id}`, type: 'rede', data: { ativo: grupoAtivo(g.bases) } })),
   ]
   let i = 0
-  for (const g of GRUPOS) {
+  for (const g of grupos) {
     for (const b of g.bases) {
       arestas.push({
         id: `e-base-${b}`,
         source: `j-${g.id}`,
         target: `base-${b}`,
         type: 'rede',
-        data: { alerta: BASES_COM_ALERTA.includes(b), ativo: ativos.has(b), despacho: despachos.find((d) => d.base === b), atraso: i * 0.9 },
+        data: { alerta: alertas.includes(b), ativo: ativos.has(b), despacho: despachos.find((d) => d.base === b), atraso: i * 0.9 },
       })
       i++
     }
@@ -233,21 +230,14 @@ function No211({ data }: NodeProps<Node<Dados211, 'geral'>>) {
         ))}
       </div>
       <div className="no-211-rodape">
-        <span className="no-211-destino">Despacha para 11 sub-bases</span>
+        <span className="no-211-destino">Despacha para as sub-bases</span>
       </div>
       <Ponto tipo="source" posicao={Position.Bottom} id="baixo" desligado={!data.ativo} />
     </div>
   )
 }
 
-/** Resumo das reservas CEMIG embaixo do 3256: a mais antiga com alerta, ou quantas estão abertas. */
-function textoReservas(): string {
-  const antiga = RESERVAS.find((r) => r.alerta)
-  if (antiga) return `Reserva ${antiga.numero} há ${antiga.dias} dias`
-  if (!RESERVAS.length) return 'Nenhuma reserva CEMIG'
-  return `${RESERVAS.length} ${RESERVAS.length === 1 ? 'reserva CEMIG' : 'reservas CEMIG'}`
-}
-
+/** 3256: de onde o 211 recebe. As reservas CEMIG aparecem aqui quando entrarem no banco. */
 function NoReserva({ data }: NodeProps<Node<DadosReserva, 'reserva'>>) {
   return (
     <div className="no-reserva">
@@ -255,17 +245,10 @@ function NoReserva({ data }: NodeProps<Node<DadosReserva, 'reserva'>>) {
         <span />
         <span />
         <span />
-        {data.alerta && (
-          <motion.span className="alerta-triangulo" animate={{ scale: [1, 1.18, 1] }} transition={{ duration: 1.6, repeat: Infinity }}>
-            <svg viewBox="0 0 24 24">
-              <path d="M12 4l9 16H3z" />
-            </svg>
-          </motion.span>
-        )}
       </div>
       <div className="no-rotulo">
         <span>3256 · Almoxarifado geral</span>
-        <span className="sec">{textoReservas()}</span>
+        <span className="sec">{data.ativo ? 'Reservas CEMIG' : 'Entradas para o 211'}</span>
       </div>
       <Ponto tipo="source" posicao={Position.Right} />
     </div>
@@ -381,9 +364,11 @@ function Legenda() {
       <span>
         <i className="nivel-sem" /> Sem inventário
       </span>
-      <span>
-        <i className="aviso-equipes nivel-abaixo" /> Equipe com carro perto do mínimo
-      </span>
+      {RECURSOS.kitMinimo && (
+        <span>
+          <i className="aviso-equipes nivel-abaixo" /> Equipe com carro perto do mínimo
+        </span>
+      )}
       <span>
         <i className="linha" /> Despacho a caminho
       </span>
@@ -395,7 +380,6 @@ function Legenda() {
 const AJUSTE = { top: '4%', right: '7%', bottom: '40%', left: '33%' } as const
 
 type PropsGeral = {
-  despachos: Despacho[]
   onAbrirLocal: (codigo: CodigoLocal) => void
   onAbrirDespacho: (d: Despacho, x: number, y: number) => void
   onAbrirReserva: () => void
@@ -403,21 +387,30 @@ type PropsGeral = {
   onAbrirBase: (codigo: CodigoBase) => void
 }
 
-function MapaInterno({ despachos, equipes, retiradas, onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBase }: PropsGeral & { equipes: Equipe[]; retiradas: Retirada[] }) {
+function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBase }: PropsGeral) {
+  const { grupos, estoques, alertas, equipes, retiradas, despachos: todos } = useDados()
+  // Só despacho que ainda não chegou vira caminhão na rua.
+  const despachos = useMemo(() => todos.filter((d) => d.ativo && !d.recebidoPor), [todos])
   const ativos = useMemo(() => new Set(despachos.map((d) => d.base)), [despachos])
-  const [nos, setNos, aoMudarNos] = useNodesState<NoMapa>(nosPadrao(ativos))
+  const [nos, setNos, aoMudarNos] = useNodesState<NoMapa>(nosPadrao(grupos))
   const { fitView } = useReactFlow()
 
   // Despacho novo acende a linha da base e põe o caminhão na rua, sem mexer nas posições arrastadas.
-  const arestas = useMemo(() => arestasPadrao(despachos), [despachos])
+  const arestas = useMemo(() => arestasPadrao(grupos, despachos, alertas), [grupos, despachos, alertas])
   const nosVisiveis = useMemo(
     () =>
       nos.map((n): NoMapa => {
-        if (n.type === 'base') return { ...n, data: { ...n.data, ativo: ativos.has(n.data.codigo), equipes: nivelDasEquipes(n.data.codigo, equipes, retiradas) } }
-        if (n.type === 'geral') return { ...n, data: { ...n.data, ativo: ativos.size > 0, equipes: nivelDasEquipes('211', equipes, retiradas) } }
+        if (n.type === 'base') {
+          const c = n.data.codigo
+          return { ...n, data: { ...n.data, nivel: nivelDoLocal(estoques[c] ?? []), divergencia: alertas.includes(c), ativo: ativos.has(c), equipes: nivelDasEquipes(c, equipes, retiradas) } }
+        }
+        if (n.type === 'geral') {
+          const linhas = estoques['211'] ?? []
+          return { ...n, data: { ...n.data, materiais: linhas.length, nivel: nivelDoLocal(linhas), ativo: ativos.size > 0, equipes: nivelDasEquipes('211', equipes, retiradas) } }
+        }
         return n
       }),
-    [nos, ativos, equipes, retiradas],
+    [nos, ativos, equipes, retiradas, estoques, alertas],
   )
 
   const aoSoltar = useCallback((_: unknown, _no: NoMapa, todos: NoMapa[]) => {
@@ -427,9 +420,9 @@ function MapaInterno({ despachos, equipes, retiradas, onAbrirLocal, onAbrirDespa
   }, [])
   const restaurar = useCallback(() => {
     apagarPosicoes()
-    setNos(nosPadrao(ativos))
+    setNos(nosPadrao(grupos))
     window.setTimeout(() => void fitView({ duration: 600, padding: AJUSTE }), 50)
-  }, [setNos, fitView, ativos])
+  }, [setNos, fitView, grupos])
 
   return (
     <ReactFlow<NoMapa, ArestaMapa>
@@ -441,7 +434,7 @@ function MapaInterno({ despachos, equipes, retiradas, onAbrirLocal, onAbrirDespa
       onNodeDragStop={aoSoltar}
       onNodeClick={(_, n) => {
         if (n.type === 'base') onAbrirBase(n.data.codigo)
-        if (n.type === 'reserva') onAbrirReserva()
+        if (n.type === 'reserva' && RECURSOS.reservas) onAbrirReserva()
         if (n.type === 'geral') onAbrirLocal('211')
       }}
       onEdgeClick={(e, a) => {
@@ -537,16 +530,16 @@ function NoEquipe({ data }: NodeProps<Node<DadosEquipe, 'equipe'>>) {
 
 const TIPOS_NO_FOCO = { armario: NoArmario, equipe: NoEquipe }
 
-function nosDaBase(codigo: CodigoBase, equipes: Equipe[], retiradas: Retirada[]): { nos: NoFoco[]; arestas: ArestaMapa[] } {
+function nosDaBase(codigo: CodigoBase, equipes: Equipe[], retiradas: Retirada[], grupos: Grupo[], estoques: Estoques): { nos: NoFoco[]; arestas: ArestaMapa[] } {
   const daOrigem = equipesDaOrigem(codigo, equipes)
   const larguraMax = Math.min(daOrigem.length, POR_LINHA) * PASSO_EQUIPE - (PASSO_EQUIPE - LARGURA_EQUIPE)
-  const grupo = GRUPOS.find((g) => g.bases.includes(codigo))
+  const grupo = grupos.find((g) => g.bases.includes(codigo))
   const nos: NoFoco[] = [
     {
       id: 'armario',
       type: 'armario',
       position: { x: Math.max(larguraMax, LARGURA_EQUIPE) / 2 - 80, y: 0 },
-      data: { codigo, nome: nomeLocal(codigo), nivel: nivelDoLocal(estoqueDoLocal(codigo)), supervisor: grupo?.rotulo ?? '—', equipes: daOrigem.map((e) => e.codigo) },
+      data: { codigo, nome: nomeLocal(codigo), nivel: nivelDoLocal(estoques[codigo] ?? []), supervisor: grupo?.rotulo ?? '—', equipes: daOrigem.map((e) => e.codigo) },
       draggable: false,
     },
   ]
@@ -572,16 +565,15 @@ const AJUSTE_BASE = { ...AJUSTE, top: '20%' } as const
 
 type PropsBase = {
   codigo: CodigoBase
-  equipes: Equipe[]
-  retiradas: Retirada[]
   onVoltar: () => void
   onAbrirEquipe: (id: string) => void
   onEstoque: () => void
   onNovaEquipe: () => void
 }
 
-function MapaDaBaseInterno({ codigo, equipes, retiradas, onVoltar, onAbrirEquipe, onEstoque, onNovaEquipe }: PropsBase) {
-  const { nos, arestas } = useMemo(() => nosDaBase(codigo, equipes, retiradas), [codigo, equipes, retiradas])
+function MapaDaBaseInterno({ codigo, onVoltar, onAbrirEquipe, onEstoque, onNovaEquipe }: PropsBase) {
+  const { equipes, retiradas, grupos, estoques } = useDados()
+  const { nos, arestas } = useMemo(() => nosDaBase(codigo, equipes, retiradas, grupos, estoques), [codigo, equipes, retiradas, grupos, estoques])
   const daOrigem = nos.length - 1
   const nivel = nos[0].type === 'armario' ? nos[0].data.nivel : 'ok'
   return (
@@ -622,22 +614,28 @@ function MapaDaBaseInterno({ codigo, equipes, retiradas, onVoltar, onAbrirEquipe
             <Icone nome="caixa" /> Estoque da base
           </span>
         </button>
-        <button type="button" className="botao-v2 baixo largura-auto" onClick={onNovaEquipe}>
-          <span className="botao-v2-texto">
-            <Icone nome="mais" /> Nova equipe aqui
-          </span>
-        </button>
+        {RECURSOS.cadastroEquipe && (
+          <button type="button" className="botao-v2 baixo largura-auto" onClick={onNovaEquipe}>
+            <span className="botao-v2-texto">
+              <Icone nome="mais" /> Nova equipe aqui
+            </span>
+          </button>
+        )}
       </motion.div>
       <div className="legenda-mapa" aria-label="Legenda do mapa da base">
         <span>
           <i className="equipe" /> Equipe (origem nesta base)
         </span>
-        <span>
-          <i className="nivel-proximo" /> Carro próximo do mínimo
-        </span>
-        <span>
-          <i className="nivel-abaixo" /> Carro abaixo do mínimo
-        </span>
+        {RECURSOS.kitMinimo && (
+          <>
+            <span>
+              <i className="nivel-proximo" /> Carro próximo do mínimo
+            </span>
+            <span>
+              <i className="nivel-abaixo" /> Carro abaixo do mínimo
+            </span>
+          </>
+        )}
         <span>
           <i className="linha" /> Material no carro
         </span>
@@ -645,42 +643,36 @@ function MapaDaBaseInterno({ codigo, equipes, retiradas, onVoltar, onAbrirEquipe
           <i className="nivel-proximo redondo" /> Retirada sem guia
         </span>
       </div>
-      {daOrigem === 0 && <p className="vazio-mapa">Nenhuma equipe com origem em {nomeLocal(codigo)}. Use Nova equipe aqui para cadastrar.</p>}
+      {daOrigem === 0 && (
+        <p className="vazio-mapa">
+          Nenhuma equipe com origem em {nomeLocal(codigo)}.{RECURSOS.cadastroEquipe ? ' Use Nova equipe aqui para cadastrar.' : ' A base de origem das equipes entra no próximo passo; enquanto isso, elas estão no menu Equipes.'}
+        </p>
+      )}
     </ReactFlow>
   )
 }
 
 type PropsMapa = PropsGeral & {
   baseAberta: CodigoBase | null
-  equipes: Equipe[]
-  retiradas: Retirada[]
   onVoltar: () => void
   onAbrirEquipe: (id: string) => void
-  onNovaEquipe: (codigo: CodigoBase) => void
+  onNovaEquipe?: (codigo: CodigoBase) => void
 }
 
 /** Mapa geral da rede; com uma sub-base aberta, troca para o mapa dela com as equipes. */
-export function Mapa({ baseAberta, equipes, retiradas, onVoltar, onAbrirEquipe, onNovaEquipe, ...geral }: PropsMapa) {
+export function Mapa({ baseAberta, onVoltar, onAbrirEquipe, onNovaEquipe, ...geral }: PropsMapa) {
   return (
     <AnimatePresence mode="wait" initial={false}>
       {baseAberta ? (
         <motion.div key={`base-${baseAberta}`} className="mapa-camada" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.22 }}>
           <ReactFlowProvider>
-            <MapaDaBaseInterno
-              codigo={baseAberta}
-              equipes={equipes}
-              retiradas={retiradas}
-              onVoltar={onVoltar}
-              onAbrirEquipe={onAbrirEquipe}
-              onEstoque={() => geral.onAbrirLocal(baseAberta)}
-              onNovaEquipe={() => onNovaEquipe(baseAberta)}
-            />
+            <MapaDaBaseInterno codigo={baseAberta} onVoltar={onVoltar} onAbrirEquipe={onAbrirEquipe} onEstoque={() => geral.onAbrirLocal(baseAberta)} onNovaEquipe={() => onNovaEquipe?.(baseAberta)} />
           </ReactFlowProvider>
         </motion.div>
       ) : (
         <motion.div key="geral" className="mapa-camada" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.06 }} transition={{ duration: 0.22 }}>
           <ReactFlowProvider>
-            <MapaInterno {...geral} equipes={equipes} retiradas={retiradas} />
+            <MapaInterno {...geral} />
           </ReactFlowProvider>
         </motion.div>
       )}

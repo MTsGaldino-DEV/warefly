@@ -101,6 +101,13 @@ export type Database = {
             foreignKeyName: "ajustes_registrado_por_fkey"
             columns: ["registrado_por"]
             isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ajustes_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
           },
@@ -182,8 +189,317 @@ export type Database = {
             foreignKeyName: "atribuicoes_usuario_id_fkey"
             columns: ["usuario_id"]
             isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atribuicoes_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      configuracoes: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          chave: string
+          descricao: string
+          valor: number
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          chave: string
+          descricao: string
+          valor: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          chave?: string
+          descricao?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "configuracoes_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "configuracoes_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "configuracoes_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contagem_itens: {
+        Row: {
+          contado_em: string
+          contado_por: string
+          contagem_id: string
+          material_id: string
+          qtd_contada: number
+        }
+        Insert: {
+          contado_em?: string
+          contado_por: string
+          contagem_id: string
+          material_id: string
+          qtd_contada: number
+        }
+        Update: {
+          contado_em?: string
+          contado_por?: string
+          contagem_id?: string
+          material_id?: string
+          qtd_contada?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contagem_itens_contado_por_fkey"
+            columns: ["contado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagem_itens_contado_por_fkey"
+            columns: ["contado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagem_itens_contado_por_fkey"
+            columns: ["contado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagem_itens_contagem_id_fkey"
+            columns: ["contagem_id"]
+            isOneToOne: false
+            referencedRelation: "contagens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagem_itens_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiais"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contagens: {
+        Row: {
+          aberta_em: string
+          aberta_por: string
+          ajuste_id: string | null
+          almox_id: string
+          codigo: string | null
+          enviada_em: string | null
+          enviada_por: string | null
+          fechada_em: string | null
+          fechada_por: string | null
+          id: string
+          motivo_cancelamento: string | null
+          motivo_devolucao: string | null
+          observacao: string | null
+          status: Database["public"]["Enums"]["status_contagem"]
+        }
+        Insert: {
+          aberta_em?: string
+          aberta_por: string
+          ajuste_id?: string | null
+          almox_id: string
+          codigo?: string | null
+          enviada_em?: string | null
+          enviada_por?: string | null
+          fechada_em?: string | null
+          fechada_por?: string | null
+          id?: string
+          motivo_cancelamento?: string | null
+          motivo_devolucao?: string | null
+          observacao?: string | null
+          status?: Database["public"]["Enums"]["status_contagem"]
+        }
+        Update: {
+          aberta_em?: string
+          aberta_por?: string
+          ajuste_id?: string | null
+          almox_id?: string
+          codigo?: string | null
+          enviada_em?: string | null
+          enviada_por?: string | null
+          fechada_em?: string | null
+          fechada_por?: string | null
+          id?: string
+          motivo_cancelamento?: string | null
+          motivo_devolucao?: string | null
+          observacao?: string | null
+          status?: Database["public"]["Enums"]["status_contagem"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contagens_aberta_por_fkey"
+            columns: ["aberta_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_aberta_por_fkey"
+            columns: ["aberta_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_aberta_por_fkey"
+            columns: ["aberta_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_ajuste_id_fkey"
+            columns: ["ajuste_id"]
+            isOneToOne: false
+            referencedRelation: "ajustes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_almox_id_fkey"
+            columns: ["almox_id"]
+            isOneToOne: false
+            referencedRelation: "almoxarifados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_enviada_por_fkey"
+            columns: ["enviada_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_enviada_por_fkey"
+            columns: ["enviada_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_enviada_por_fkey"
+            columns: ["enviada_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_fechada_por_fkey"
+            columns: ["fechada_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_fechada_por_fkey"
+            columns: ["fechada_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contagens_fechada_por_fkey"
+            columns: ["fechada_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      divergencia_justificativas: {
+        Row: {
+          id: string
+          justificado_em: string
+          justificado_por: string
+          justificativa: string
+          remessa_item_id: string
+        }
+        Insert: {
+          id?: string
+          justificado_em?: string
+          justificado_por: string
+          justificativa: string
+          remessa_item_id: string
+        }
+        Update: {
+          id?: string
+          justificado_em?: string
+          justificado_por?: string
+          justificativa?: string
+          remessa_item_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "divergencia_justificativas_justificado_por_fkey"
+            columns: ["justificado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "divergencia_justificativas_justificado_por_fkey"
+            columns: ["justificado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "divergencia_justificativas_justificado_por_fkey"
+            columns: ["justificado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "divergencia_justificativas_remessa_item_id_fkey"
+            columns: ["remessa_item_id"]
+            isOneToOne: false
+            referencedRelation: "remessa_itens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "divergencia_justificativas_remessa_item_id_fkey"
+            columns: ["remessa_item_id"]
+            isOneToOne: false
+            referencedRelation: "v_divergencias_abertas"
+            referencedColumns: ["remessa_item_id"]
+          },
+          {
+            foreignKeyName: "divergencia_justificativas_remessa_item_id_fkey"
+            columns: ["remessa_item_id"]
+            isOneToOne: false
+            referencedRelation: "v_em_transito"
+            referencedColumns: ["remessa_item_id"]
           },
         ]
       }
@@ -282,6 +598,13 @@ export type Database = {
             foreignKeyName: "divergencia_tratamentos_tratado_por_fkey"
             columns: ["tratado_por"]
             isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "divergencia_tratamentos_tratado_por_fkey"
+            columns: ["tratado_por"]
+            isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
           },
@@ -322,6 +645,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "equipe_locais_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "v_equipes_membros"
+            referencedColumns: ["equipe_id"]
+          },
+          {
             foreignKeyName: "equipe_locais_liberado_por_fkey"
             columns: ["liberado_por"]
             isOneToOne: false
@@ -331,6 +661,121 @@ export type Database = {
           {
             foreignKeyName: "equipe_locais_liberado_por_fkey"
             columns: ["liberado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_locais_liberado_por_fkey"
+            columns: ["liberado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      equipe_membros: {
+        Row: {
+          colaborador_id: string
+          desvinculado_por: string | null
+          equipe_id: string
+          fim: string | null
+          id: string
+          inicio: string
+          vinculado_por: string | null
+        }
+        Insert: {
+          colaborador_id: string
+          desvinculado_por?: string | null
+          equipe_id: string
+          fim?: string | null
+          id?: string
+          inicio?: string
+          vinculado_por?: string | null
+        }
+        Update: {
+          colaborador_id?: string
+          desvinculado_por?: string | null
+          equipe_id?: string
+          fim?: string | null
+          id?: string
+          inicio?: string
+          vinculado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipe_membros_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_desvinculado_por_fkey"
+            columns: ["desvinculado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_desvinculado_por_fkey"
+            columns: ["desvinculado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_desvinculado_por_fkey"
+            columns: ["desvinculado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "equipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "v_equipes_membros"
+            referencedColumns: ["equipe_id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_vinculado_por_fkey"
+            columns: ["vinculado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_vinculado_por_fkey"
+            columns: ["vinculado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_vinculado_por_fkey"
+            columns: ["vinculado_por"]
             isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
@@ -348,6 +793,7 @@ export type Database = {
           id: string
           integrantes: string | null
           nome: string
+          origem_id: string | null
         }
         Insert: {
           ativa?: boolean
@@ -359,6 +805,7 @@ export type Database = {
           id?: string
           integrantes?: string | null
           nome: string
+          origem_id?: string | null
         }
         Update: {
           ativa?: boolean
@@ -370,6 +817,7 @@ export type Database = {
           id?: string
           integrantes?: string | null
           nome?: string
+          origem_id?: string | null
         }
         Relationships: [
           {
@@ -377,6 +825,13 @@ export type Database = {
             columns: ["criado_por"]
             isOneToOne: false
             referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipes_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
             referencedColumns: ["id"]
           },
           {
@@ -391,6 +846,13 @@ export type Database = {
             columns: ["grupo_id"]
             isOneToOne: false
             referencedRelation: "grupos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipes_origem_id_fkey"
+            columns: ["origem_id"]
+            isOneToOne: false
+            referencedRelation: "almoxarifados"
             referencedColumns: ["id"]
           },
         ]
@@ -425,6 +887,82 @@ export type Database = {
           },
         ]
       }
+      grupos: {
+        Row: {
+          ativo: boolean
+          chave_planilha: string | null
+          criado_em: string
+          id: string
+          nome: string
+          operador_base_id: string | null
+          supervisor_id: string | null
+          tipo_equipe: Database["public"]["Enums"]["tipo_equipe"]
+        }
+        Insert: {
+          ativo?: boolean
+          chave_planilha?: string | null
+          criado_em?: string
+          id?: string
+          nome: string
+          operador_base_id?: string | null
+          supervisor_id?: string | null
+          tipo_equipe?: Database["public"]["Enums"]["tipo_equipe"]
+        }
+        Update: {
+          ativo?: boolean
+          chave_planilha?: string | null
+          criado_em?: string
+          id?: string
+          nome?: string
+          operador_base_id?: string | null
+          supervisor_id?: string | null
+          tipo_equipe?: Database["public"]["Enums"]["tipo_equipe"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupos_operador_base_id_fkey"
+            columns: ["operador_base_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupos_operador_base_id_fkey"
+            columns: ["operador_base_id"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupos_operador_base_id_fkey"
+            columns: ["operador_base_id"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupos_supervisor_id_fkey"
+            columns: ["supervisor_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupos_supervisor_id_fkey"
+            columns: ["supervisor_id"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupos_supervisor_id_fkey"
+            columns: ["supervisor_id"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       guias_assinadas: {
         Row: {
           anexado_em: string
@@ -453,34 +991,64 @@ export type Database = {
           remessa_id?: string | null
           saida_id?: string | null
         }
-        Relationships: []
-      }
-      grupos: {
-        Row: {
-          ativo: boolean
-          chave_planilha: string | null
-          criado_em: string
-          id: string
-          nome: string
-          tipo_equipe: Database["public"]["Enums"]["tipo_equipe"]
-        }
-        Insert: {
-          ativo?: boolean
-          chave_planilha?: string | null
-          criado_em?: string
-          id?: string
-          nome: string
-          tipo_equipe?: Database["public"]["Enums"]["tipo_equipe"]
-        }
-        Update: {
-          ativo?: boolean
-          chave_planilha?: string | null
-          criado_em?: string
-          id?: string
-          nome?: string
-          tipo_equipe?: Database["public"]["Enums"]["tipo_equipe"]
-        }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "guias_assinadas_anexado_por_fkey"
+            columns: ["anexado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guias_assinadas_anexado_por_fkey"
+            columns: ["anexado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guias_assinadas_anexado_por_fkey"
+            columns: ["anexado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guias_assinadas_remessa_id_fkey"
+            columns: ["remessa_id"]
+            isOneToOne: false
+            referencedRelation: "remessas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "guias_assinadas_remessa_id_fkey"
+            columns: ["remessa_id"]
+            isOneToOne: false
+            referencedRelation: "v_divergencias_abertas"
+            referencedColumns: ["remessa_id"]
+          },
+          {
+            foreignKeyName: "guias_assinadas_remessa_id_fkey"
+            columns: ["remessa_id"]
+            isOneToOne: false
+            referencedRelation: "v_em_transito"
+            referencedColumns: ["remessa_id"]
+          },
+          {
+            foreignKeyName: "guias_assinadas_remessa_id_fkey"
+            columns: ["remessa_id"]
+            isOneToOne: false
+            referencedRelation: "v_pedido_resumo"
+            referencedColumns: ["remessa_id"]
+          },
+          {
+            foreignKeyName: "guias_assinadas_saida_id_fkey"
+            columns: ["saida_id"]
+            isOneToOne: false
+            referencedRelation: "saidas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       materiais: {
         Row: {
@@ -613,6 +1181,13 @@ export type Database = {
             foreignKeyName: "movimentacoes_criado_por_fkey"
             columns: ["criado_por"]
             isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimentacoes_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
           },
@@ -723,6 +1298,7 @@ export type Database = {
           atendente_id: string
           cancelado_em: string | null
           cancelado_por: string | null
+          codigo: string | null
           criado_em: string
           criado_por: string
           encerrado_em: string | null
@@ -741,6 +1317,7 @@ export type Database = {
           atendente_id: string
           cancelado_em?: string | null
           cancelado_por?: string | null
+          codigo?: string | null
           criado_em?: string
           criado_por?: string
           encerrado_em?: string | null
@@ -759,6 +1336,7 @@ export type Database = {
           atendente_id?: string
           cancelado_em?: string | null
           cancelado_por?: string | null
+          codigo?: string | null
           criado_em?: string
           criado_por?: string
           encerrado_em?: string | null
@@ -777,6 +1355,13 @@ export type Database = {
             columns: ["aprovado_por"]
             isOneToOne: false
             referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_aprovado_por_fkey"
+            columns: ["aprovado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
             referencedColumns: ["id"]
           },
           {
@@ -804,6 +1389,13 @@ export type Database = {
             foreignKeyName: "pedidos_cancelado_por_fkey"
             columns: ["cancelado_por"]
             isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_cancelado_por_fkey"
+            columns: ["cancelado_por"]
+            isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
           },
@@ -812,6 +1404,13 @@ export type Database = {
             columns: ["criado_por"]
             isOneToOne: false
             referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedidos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
             referencedColumns: ["id"]
           },
           {
@@ -833,27 +1432,36 @@ export type Database = {
       perfis: {
         Row: {
           ativo: boolean
+          deve_trocar_senha: boolean
           email: string | null
           id: string
           matricula: string | null
+          matricula_cemig: string | null
           nome: string
           papel: Database["public"]["Enums"]["papel_usuario"]
+          senha_inicial_ate: string | null
         }
         Insert: {
           ativo?: boolean
+          deve_trocar_senha?: boolean
           email?: string | null
           id: string
           matricula?: string | null
+          matricula_cemig?: string | null
           nome: string
           papel?: Database["public"]["Enums"]["papel_usuario"]
+          senha_inicial_ate?: string | null
         }
         Update: {
           ativo?: boolean
+          deve_trocar_senha?: boolean
           email?: string | null
           id?: string
           matricula?: string | null
+          matricula_cemig?: string | null
           nome?: string
           papel?: Database["public"]["Enums"]["papel_usuario"]
+          senha_inicial_ate?: string | null
         }
         Relationships: []
       }
@@ -931,6 +1539,7 @@ export type Database = {
       }
       remessas: {
         Row: {
+          codigo: string | null
           conferido_por_nome: string | null
           data_envio: string
           data_recebimento: string | null
@@ -950,8 +1559,10 @@ export type Database = {
           remessa_ref_id: string | null
           status: Database["public"]["Enums"]["status_remessa"]
           tipo: Database["public"]["Enums"]["tipo_remessa"]
+          veiculo: string | null
         }
         Insert: {
+          codigo?: string | null
           conferido_por_nome?: string | null
           data_envio: string
           data_recebimento?: string | null
@@ -971,8 +1582,10 @@ export type Database = {
           remessa_ref_id?: string | null
           status?: Database["public"]["Enums"]["status_remessa"]
           tipo: Database["public"]["Enums"]["tipo_remessa"]
+          veiculo?: string | null
         }
         Update: {
+          codigo?: string | null
           conferido_por_nome?: string | null
           data_envio?: string
           data_recebimento?: string | null
@@ -992,6 +1605,7 @@ export type Database = {
           remessa_ref_id?: string | null
           status?: Database["public"]["Enums"]["status_remessa"]
           tipo?: Database["public"]["Enums"]["tipo_remessa"]
+          veiculo?: string | null
         }
         Relationships: [
           {
@@ -1006,6 +1620,13 @@ export type Database = {
             columns: ["enviado_por"]
             isOneToOne: false
             referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "remessas_enviado_por_fkey"
+            columns: ["enviado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
             referencedColumns: ["id"]
           },
           {
@@ -1047,6 +1668,13 @@ export type Database = {
             foreignKeyName: "remessas_recebido_registrado_por_fkey"
             columns: ["recebido_registrado_por"]
             isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "remessas_recebido_registrado_por_fkey"
+            columns: ["recebido_registrado_por"]
+            isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
           },
@@ -1077,6 +1705,97 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_pedido_resumo"
             referencedColumns: ["remessa_id"]
+          },
+        ]
+      }
+      reserva_itens: {
+        Row: {
+          id: string
+          material_id: string
+          qtd_autorizada: number
+          qtd_retirada: number
+          reserva_id: string
+        }
+        Insert: {
+          id?: string
+          material_id: string
+          qtd_autorizada: number
+          qtd_retirada?: number
+          reserva_id: string
+        }
+        Update: {
+          id?: string
+          material_id?: string
+          qtd_autorizada?: number
+          qtd_retirada?: number
+          reserva_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reserva_itens_material_id_fkey"
+            columns: ["material_id"]
+            isOneToOne: false
+            referencedRelation: "materiais"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reserva_itens_reserva_id_fkey"
+            columns: ["reserva_id"]
+            isOneToOne: false
+            referencedRelation: "reservas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reservas: {
+        Row: {
+          atualizada_em: string
+          centro: string | null
+          data_reserva: string | null
+          id: string
+          importada_em: string
+          importada_por: string | null
+          numero: string
+        }
+        Insert: {
+          atualizada_em?: string
+          centro?: string | null
+          data_reserva?: string | null
+          id?: string
+          importada_em?: string
+          importada_por?: string | null
+          numero: string
+        }
+        Update: {
+          atualizada_em?: string
+          centro?: string | null
+          data_reserva?: string | null
+          id?: string
+          importada_em?: string
+          importada_por?: string | null
+          numero?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reservas_importada_por_fkey"
+            columns: ["importada_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reservas_importada_por_fkey"
+            columns: ["importada_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reservas_importada_por_fkey"
+            columns: ["importada_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1119,6 +1838,7 @@ export type Database = {
       saidas: {
         Row: {
           almox_id: string
+          codigo: string | null
           data_ocorrencia: string
           equipe_id: string | null
           id: string
@@ -1128,10 +1848,13 @@ export type Database = {
           observacao: string | null
           registrado_em: string
           registrado_por: string
+          retirado_por_id: string | null
+          retirado_por_matricula: string | null
           retirado_por_nome: string | null
         }
         Insert: {
           almox_id: string
+          codigo?: string | null
           data_ocorrencia: string
           equipe_id?: string | null
           id?: string
@@ -1141,10 +1864,13 @@ export type Database = {
           observacao?: string | null
           registrado_em?: string
           registrado_por: string
+          retirado_por_id?: string | null
+          retirado_por_matricula?: string | null
           retirado_por_nome?: string | null
         }
         Update: {
           almox_id?: string
+          codigo?: string | null
           data_ocorrencia?: string
           equipe_id?: string | null
           id?: string
@@ -1154,6 +1880,8 @@ export type Database = {
           observacao?: string | null
           registrado_em?: string
           registrado_por?: string
+          retirado_por_id?: string | null
+          retirado_por_matricula?: string | null
           retirado_por_nome?: string | null
         }
         Relationships: [
@@ -1172,6 +1900,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "saidas_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "v_equipes_membros"
+            referencedColumns: ["equipe_id"]
+          },
+          {
             foreignKeyName: "saidas_registrado_por_fkey"
             columns: ["registrado_por"]
             isOneToOne: false
@@ -1181,6 +1916,34 @@ export type Database = {
           {
             foreignKeyName: "saidas_registrado_por_fkey"
             columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saidas_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saidas_retirado_por_id_fkey"
+            columns: ["retirado_por_id"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saidas_retirado_por_id_fkey"
+            columns: ["retirado_por_id"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saidas_retirado_por_id_fkey"
+            columns: ["retirado_por_id"]
             isOneToOne: false
             referencedRelation: "v_usuarios"
             referencedColumns: ["id"]
@@ -1210,6 +1973,36 @@ export type Database = {
       }
     }
     Views: {
+      v_colaboradores: {
+        Row: {
+          ativo: boolean | null
+          deve_trocar_senha: boolean | null
+          equipe_id: string | null
+          id: string | null
+          matricula: string | null
+          matricula_cemig: string | null
+          na_equipe_desde: string | null
+          nome: string | null
+          papel: Database["public"]["Enums"]["papel_usuario"] | null
+          senha_inicial_ate: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipe_membros_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "equipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipe_membros_equipe_id_fkey"
+            columns: ["equipe_id"]
+            isOneToOne: false
+            referencedRelation: "v_equipes_membros"
+            referencedColumns: ["equipe_id"]
+          },
+        ]
+      }
       v_divergencias_abertas: {
         Row: {
           codigo_sap: string | null
@@ -1221,6 +2014,9 @@ export type Database = {
           destino_nome: string | null
           dias_em_aberto: number | null
           diferenca: number | null
+          justificado_em: string | null
+          justificado_por: string | null
+          justificativa_base: string | null
           material_id: string | null
           motivo_divergencia:
             | Database["public"]["Enums"]["motivo_divergencia"]
@@ -1233,6 +2029,7 @@ export type Database = {
           qtd_enviada: number | null
           qtd_recebida: number | null
           qtd_tratada: number | null
+          remessa_codigo: string | null
           remessa_id: string | null
           remessa_item_id: string | null
           remessa_numero: number | null
@@ -1241,6 +2038,27 @@ export type Database = {
           unidade: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "divergencia_justificativas_justificado_por_fkey"
+            columns: ["justificado_por"]
+            isOneToOne: false
+            referencedRelation: "perfis"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "divergencia_justificativas_justificado_por_fkey"
+            columns: ["justificado_por"]
+            isOneToOne: false
+            referencedRelation: "v_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "divergencia_justificativas_justificado_por_fkey"
+            columns: ["justificado_por"]
+            isOneToOne: false
+            referencedRelation: "v_usuarios"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "materiais_unidade_fkey"
             columns: ["unidade"]
@@ -1351,6 +2169,15 @@ export type Database = {
             referencedColumns: ["pedido_id"]
           },
         ]
+      }
+      v_equipes_membros: {
+        Row: {
+          acima_do_limite: boolean | null
+          equipe_id: string | null
+          limite: number | null
+          membros: number | null
+        }
+        Relationships: []
       }
       v_pedido_resumo: {
         Row: {
@@ -1463,6 +2290,10 @@ export type Database = {
       }
     }
     Functions: {
+      fn_caminho_guia: {
+        Args: { p_nome: string }
+        Returns: Record<string, unknown>
+      }
       fn_consumo: {
         Args: { p_ate: string; p_de: string }
         Returns: {
@@ -1495,15 +2326,28 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      fn_caminho_guia: {
-        Args: { p_nome: string }
-        Returns: Record<string, unknown>
+      fn_disponivel_211: {
+        Args: never
+        Returns: {
+          almox_id: string
+          codigo_sap: string
+          descricao: string
+          disponivel: number
+          fisico: number
+          material_id: string
+          separado: number
+          unidade: string
+        }[]
       }
       fn_eh_admin: { Args: never; Returns: boolean }
       fn_eh_gestao: { Args: never; Returns: boolean }
       fn_eh_gestora: { Args: never; Returns: boolean }
+      fn_eh_operador_base: { Args: { p_almox_id: string }; Returns: boolean }
+      fn_eh_operador_regional: { Args: never; Returns: boolean }
       fn_eh_responsavel: { Args: { p_almox_id: string }; Returns: boolean }
+      fn_eh_supervisor_de_grupo: { Args: never; Returns: boolean }
       fn_em_implantacao: { Args: { p_almox_id: string }; Returns: boolean }
+      fn_gere_colaborador: { Args: { p_usuario: string }; Returns: boolean }
       fn_gere_local: { Args: { p_almox_id: string }; Returns: boolean }
       fn_hoje: { Args: never; Returns: string }
       fn_indicadores: {
@@ -1527,11 +2371,16 @@ export type Database = {
           tempo_transito_medio: number
         }[]
       }
+      fn_libera_local: { Args: { p_almox_id: string }; Returns: boolean }
+      fn_mantem_membros: { Args: { p_equipe_id: string }; Returns: boolean }
+      fn_membro_da_equipe: { Args: { p_equipe_id: string }; Returns: boolean }
+      fn_opera_local: { Args: { p_almox_id: string }; Returns: boolean }
       fn_pode_anexar_guia: {
         Args: { p_documento_id: string; p_tipo: string }
         Returns: boolean
       }
       fn_pode_ver: { Args: { p_almox_id: string }; Returns: boolean }
+      fn_pode_ver_colaborador: { Args: { p_usuario: string }; Returns: boolean }
       fn_pode_ver_equipe: { Args: { p_equipe_id: string }; Returns: boolean }
       fn_pode_ver_foto: { Args: { p_nome: string }; Returns: boolean }
       fn_pode_ver_guia: {
@@ -1539,6 +2388,32 @@ export type Database = {
         Returns: boolean
       }
       fn_pode_ver_remessa: { Args: { p_remessa_id: string }; Returns: boolean }
+      fn_redefine_acesso: { Args: { p_usuario: string }; Returns: boolean }
+      fn_separado_211: {
+        Args: never
+        Returns: {
+          base_codigo: string
+          base_nome: string
+          codigo_sap: string
+          material_id: string
+          pedido_codigo: string
+          pedido_id: string
+          qtd: number
+        }[]
+      }
+      fn_supervisiona_equipe: {
+        Args: { p_equipe_id: string }
+        Returns: boolean
+      }
+      fn_ve_reservas: { Args: never; Returns: boolean }
+      rpc_abrir_contagem: {
+        Args: { p_almox_id: string; p_observacao?: string }
+        Returns: string
+      }
+      rpc_aprovar_contagem: {
+        Args: { p_contagem_id: string; p_justificativa?: string }
+        Returns: string
+      }
       rpc_aprovar_pedido: {
         Args: { p_itens: Json; p_pedido_id: string }
         Returns: undefined
@@ -1551,9 +2426,24 @@ export type Database = {
         Args: { p_codigo_sap: string; p_descricao: string; p_unidade: string }
         Returns: string
       }
+      rpc_cancelar_contagem: {
+        Args: { p_contagem_id: string; p_motivo: string }
+        Returns: undefined
+      }
       rpc_cancelar_pedido: {
         Args: { p_motivo: string; p_pedido_id: string }
         Returns: undefined
+      }
+      rpc_concluir_troca_senha: { Args: never; Returns: undefined }
+      rpc_criar_despacho: {
+        Args: {
+          p_destino_id: string
+          p_id?: string
+          p_itens: Json
+          p_observacao?: string
+          p_veiculo?: string
+        }
+        Returns: string
       }
       rpc_criar_remessa_avulsa: {
         Args: {
@@ -1568,8 +2458,42 @@ export type Database = {
         }
         Returns: string
       }
+      rpc_criar_solicitacao: {
+        Args: {
+          p_base_id: string
+          p_id?: string
+          p_itens: Json
+          p_observacao?: string
+        }
+        Returns: string
+      }
       rpc_definir_locais_equipe: {
         Args: { p_equipe_id: string; p_locais: string[] }
+        Returns: undefined
+      }
+      rpc_definir_operador_base_grupo: {
+        Args: { p_grupo_id: string; p_operador_id: string }
+        Returns: undefined
+      }
+      rpc_definir_origem_equipe: {
+        Args: { p_equipe_id: string; p_origem_id: string }
+        Returns: undefined
+      }
+      rpc_definir_supervisor_grupo: {
+        Args: { p_grupo_id: string; p_supervisor_id: string }
+        Returns: undefined
+      }
+      rpc_desvincular_membro: {
+        Args: { p_colaborador_id: string; p_equipe_id: string }
+        Returns: undefined
+      }
+      rpc_devolver_contagem: {
+        Args: { p_contagem_id: string; p_motivo: string }
+        Returns: undefined
+      }
+      rpc_email_para_login: { Args: { p_matricula: string }; Returns: string }
+      rpc_enviar_contagem: {
+        Args: { p_contagem_id: string }
         Returns: undefined
       }
       rpc_enviar_pedido: { Args: { p_pedido_id: string }; Returns: undefined }
@@ -1580,12 +2504,29 @@ export type Database = {
           p_itens: Json
           p_observacao?: string
           p_pedido_id: string
+          p_veiculo?: string
         }
         Returns: string
       }
       rpc_importar_equipes: {
         Args: { p_linhas: Json; p_simular?: boolean }
         Returns: Json
+      }
+      rpc_importar_reservas: {
+        Args: { p_linhas: Json; p_simular?: boolean }
+        Returns: Json
+      }
+      rpc_justificar_divergencia: {
+        Args: { p_justificativa: string; p_remessa_item_id: string }
+        Returns: string
+      }
+      rpc_preparar_exclusao_colaborador: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      rpc_preparar_redefinicao_senha: {
+        Args: { p_id: string }
+        Returns: undefined
       }
       rpc_registrar_ajuste: {
         Args: {
@@ -1627,6 +2568,17 @@ export type Database = {
         }
         Returns: Database["public"]["Enums"]["status_remessa"]
       }
+      rpc_registrar_retirada: {
+        Args: {
+          p_almox_id: string
+          p_equipe_id: string
+          p_id?: string
+          p_itens: Json
+          p_matricula: string
+          p_observacao?: string
+        }
+        Returns: string
+      }
       rpc_registrar_saida: {
         Args: {
           p_almox_id: string
@@ -1640,6 +2592,25 @@ export type Database = {
           p_retirado_por_nome?: string
         }
         Returns: string
+      }
+      rpc_salvar_colaborador: {
+        Args: {
+          p_ativo?: boolean
+          p_id: string
+          p_matricula: string
+          p_matricula_cemig: string
+          p_nome: string
+          p_papel?: Database["public"]["Enums"]["papel_usuario"]
+        }
+        Returns: undefined
+      }
+      rpc_salvar_configuracao: {
+        Args: { p_chave: string; p_valor: number }
+        Returns: undefined
+      }
+      rpc_salvar_contagem: {
+        Args: { p_contagem_id: string; p_itens: Json }
+        Returns: undefined
       }
       rpc_salvar_equipe: {
         Args: {
@@ -1675,12 +2646,30 @@ export type Database = {
         }
         Returns: string
       }
+      rpc_validar_colaborador: {
+        Args: {
+          p_matricula: string
+          p_matricula_cemig: string
+          p_nome: string
+          p_papel?: Database["public"]["Enums"]["papel_usuario"]
+        }
+        Returns: Json
+      }
+      rpc_vincular_membro: {
+        Args: {
+          p_colaborador_id: string
+          p_confirmar?: boolean
+          p_equipe_id: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
-      funcao_atribuicao: "responsavel" | "supervisor"
+      funcao_atribuicao: "responsavel" | "supervisor" | "operador"
       motivo_divergencia: "falta" | "sobra" | "avaria" | "trocado"
       motivo_saida: "aplicacao" | "perda" | "avaria"
       papel_usuario: "admin" | "gestao" | "operador"
+      status_contagem: "aberta" | "enviada" | "aprovada" | "cancelada"
       status_pedido:
         | "rascunho"
         | "solicitado"
@@ -1706,6 +2695,7 @@ export type Database = {
         | "transferencia"
         | "devolucao"
         | "reenvio"
+        | "despacho"
       tipo_tratamento:
         | "reenvio"
         | "chegou_depois"
@@ -1841,10 +2831,11 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      funcao_atribuicao: ["responsavel", "supervisor"],
+      funcao_atribuicao: ["responsavel", "supervisor", "operador"],
       motivo_divergencia: ["falta", "sobra", "avaria", "trocado"],
       motivo_saida: ["aplicacao", "perda", "avaria"],
       papel_usuario: ["admin", "gestao", "operador"],
+      status_contagem: ["aberta", "enviada", "aprovada", "cancelada"],
       status_pedido: [
         "rascunho",
         "solicitado",
@@ -1872,6 +2863,7 @@ export const Constants = {
         "transferencia",
         "devolucao",
         "reenvio",
+        "despacho",
       ],
       tipo_tratamento: [
         "reenvio",

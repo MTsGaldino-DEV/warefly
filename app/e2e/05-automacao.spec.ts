@@ -5,6 +5,9 @@ test('admin abre Administração → Automações e vê o conector desligado', a
   await entrar(page, 'admin')
   await abrirConta(page)
   await page.getByRole('button', { name: 'Administração' }).click()
+  // A Administração abre na primeira aba (Inventário, desde 15/10); daí vai para Automações.
+  await expect(page).toHaveURL(/\/admin\/inventario$/)
+  await page.getByRole('navigation', { name: 'Administração' }).getByRole('link', { name: 'Automações' }).click()
   await expect(page).toHaveURL(/\/admin\/automacoes$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Automações')
   await expect(page.getByRole('navigation', { name: 'Administração' }).getByRole('link', { name: 'Automações' })).toHaveAttribute('aria-current', 'page')

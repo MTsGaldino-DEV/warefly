@@ -11,7 +11,7 @@ test('gestora lança o saldo inicial de uma base com material cadastrado na hora
   const abas = page.getByRole('navigation', { name: 'Administração' }).getByRole('link')
   await expect(abas).toHaveText(['Inventário'])
 
-  await page.getByLabel('Local').selectOption({ label: 'AIM · Aimorés' })
+  await page.getByLabel('Local', { exact: true }).selectOption({ label: 'AIM · Aimorés' })
   await expect(page.getByText('Saldo inicial (implantação)')).toBeVisible()
 
   await page.getByRole('button', { name: 'Material fora do catálogo' }).click()

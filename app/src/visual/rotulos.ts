@@ -1,4 +1,4 @@
-import { RETIRAM_DO_211, type Capacidade, type CodigoLocal, type Decisao, type Nivel, type Solicitacao } from './exemplo'
+import { RETIRAM_DO_211, type Capacidade, type CodigoLocal, type Decisao, type Nivel, type Solicitacao } from './modelo'
 
 /** Textos e tons compartilhados pelos painéis e janelas do modo foco visual. */
 
@@ -13,7 +13,7 @@ export const CLASSE_DECISAO: Record<Decisao, string> = { Aprovado: 'ok', Reduzid
 
 export const ROTULO_SITUACAO: Record<Solicitacao['situacao'], string> = {
   aguardando: 'Aguardando análise',
-  aprovada: 'Aprovada, falta despachar',
+  aprovada: 'Aprovada e separada',
   divergencia: 'Com divergência',
   enviada: 'Despachada',
 }
