@@ -196,7 +196,8 @@ export function JanelaContagem({ codigo, onFechar }: { codigo: CodigoLocal; onFe
   const d = useDados()
   const c = d.contagens.find((x) => x.local === codigo)
   const gestao = d.poderes.gestao
-  const podeContar = gestao || d.poderes.bases.includes(codigo as CodigoBase)
+  // Contagem de inventário é só da gestão do almoxarifado; os outros cargos consultam.
+  const podeContar = gestao
   const aberta = c?.situacao === 'aberta'
   const editavel = aberta && podeContar
   const [edicao, setEdicao] = useState<Record<string, string>>({})

@@ -55,8 +55,8 @@ test('operador do 211 vê a separação, gera o despacho e fotografa o material'
   await abrirMenu(page, 'Solicitações')
   await page.getByRole('button', { name: `Resplendor · ${numero}` }).click()
   const analise = page.getByRole('dialog', { name: numero })
-  await expect(analise.getByText(/manda para a lista de Separação do 211/)).toBeVisible()
-  await analise.getByRole('button', { name: 'Aprovar e separar' }).click()
+  await expect(analise.getByText(/manda para a Separação do 211/)).toBeVisible()
+  await analise.getByRole('button', { name: 'Aprovar', exact: true }).click()
   // Histórico da solicitação: criada e aprovada, com quem fez.
   await expect(analise.getByRole('region', { name: 'Histórico' }).getByText('Solicitação criada', { exact: true })).toBeVisible()
   await expect(analise.getByRole('region', { name: 'Histórico' }).getByText(/Carlos 211/)).toBeVisible()
@@ -96,7 +96,11 @@ test('operador do 211 vê a separação, gera o despacho e fotografa o material'
 test('cancelamento com motivo padrão', async ({ page }) => {
   await entrar(page, 'vinicius')
   const numero = await pedir(page, 3)
+  // O operador do 211 só vê o que a gestão aprovou: quem cancela a aguardando é a gestora.
   await trocar(page, 'gestao')
+  await abrirMenu(page, 'Solicitações')
+  await expect(page.getByRole('button', { name: `Resplendor · ${numero}` })).toHaveCount(0)
+  await trocar(page, 'carlos')
   await abrirMenu(page, 'Solicitações')
   await page.getByRole('button', { name: `Resplendor · ${numero}` }).click()
   const analise = page.getByRole('dialog', { name: numero })
@@ -110,15 +114,21 @@ test('cancelamento com motivo padrão', async ({ page }) => {
   expect(sql(`select motivo_cancelamento from pedidos where codigo = '${numero}';`)).toBe('Solicitação duplicada')
 })
 
-test('reserva que saiu do GDIS é arquivada e sai da carteira ativa', async ({ page }) => {
+test('reserva que saiu do GDIS é arquivada pela gestora; o operador do 211 só consulta', async ({ page }) => {
   await entrar(page, 'gestao')
+  await abrirMenu(page, 'Reservas')
+  await page.getByRole('button', { name: /4500777/ }).click()
+  await expect(page.getByRole('dialog', { name: '4500777' }).getByText(/Só consulta/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Arquivar (saiu do GDIS)' })).toHaveCount(0)
+
+  await trocar(page, 'carlos')
   await abrirMenu(page, 'Reservas')
   await page.getByRole('button', { name: /4500777/ }).click()
   const gaveta = page.getByRole('dialog', { name: '4500777' })
   await gaveta.getByRole('button', { name: 'Arquivar (saiu do GDIS)' }).click()
   await expect(gaveta.getByLabel('Motivo do arquivamento')).toHaveValue('Reserva retirada do GDIS')
   await gaveta.getByRole('button', { name: 'Confirmar arquivamento' }).click()
-  await expect(gaveta.getByText(/Arquivada em .* por Gil Gestão: Reserva retirada do GDIS/)).toBeVisible()
+  await expect(gaveta.getByText(/Arquivada em .* por Carlos 211: Reserva retirada do GDIS/)).toBeVisible()
   await expect(gaveta.getByRole('region', { name: 'Histórico' }).getByText('Reserva arquivada', { exact: true })).toBeVisible()
   expect(sql(`select motivo_arquivamento from reservas where numero = '4500777';`)).toBe('Reserva retirada do GDIS')
 

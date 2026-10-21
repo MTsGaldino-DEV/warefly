@@ -57,8 +57,8 @@ test('supervisor pede ao 211; a gestora aprova e separa, depois despacha com o v
   // Supervisor acompanha, mas não aprova.
   await nova.getByRole('button', { name: /Abrir SOL-/ }).click()
   const analiseBase = page.getByRole('dialog', { name: /^SOL-\d{4}-\d{5}$/ })
-  await expect(analiseBase.getByText('Aguardando a aprovação do 211.')).toBeVisible()
-  await expect(analiseBase.getByRole('button', { name: 'Aprovar e separar' })).toHaveCount(0)
+  await expect(analiseBase.getByText('Aguardando a aprovação da gestão do almoxarifado.')).toBeVisible()
+  await expect(analiseBase.getByRole('button', { name: 'Aprovar', exact: true })).toHaveCount(0)
 
   const numero = sql(`select codigo from pedidos where status = 'solicitado' order by codigo desc limit 1;`)
   await trocar(page, 'carlos')
@@ -66,7 +66,7 @@ test('supervisor pede ao 211; a gestora aprova e separa, depois despacha com o v
   await page.getByRole('button', { name: `Resplendor · ${numero}` }).click()
   const analise = page.getByRole('dialog', { name: /^SOL-\d{4}-\d{5}$/ })
   await expect(analise.getByLabel(`Quantidade aprovada de ${MATERIAL} (até 12)`)).toHaveValue('12')
-  await analise.getByRole('button', { name: 'Aprovar e separar' }).click()
+  await analise.getByRole('button', { name: 'Aprovar', exact: true }).click()
   await expect(analise.getByText('Aprovada e separada', { exact: true }).first()).toBeVisible()
   expect(disponivel()).toBe(18)
   expect(saldo('211')).toBe(30)
@@ -105,7 +105,7 @@ test('operador do 211 despacha para a base sem solicitação e anexa a guia assi
   await expect(despacho.getByText(/Foto anexada por Gil Gestão/)).toBeVisible()
 })
 
-test('contagem de inventário: a gestora abre, a base conta e envia, a gestora aprova', async ({ page }) => {
+test('contagem de inventário: só a gestora conta; o supervisor só consulta', async ({ page }) => {
   const abrirContagem = async () => {
     await abrirMenu(page, 'Estoque')
     await page.getByRole('dialog', { name: 'Estoque por local' }).getByRole('button', { name: /Resplendor/ }).click()
@@ -121,15 +121,15 @@ test('contagem de inventário: a gestora abre, a base conta e envia, a gestora a
   await trocar(page, 'vinicius')
   janela = await abrirContagem()
   await expect(janela.getByRole('heading', { name: /Contagem INV-\d{4}-\d{5}/ })).toBeVisible()
+  await expect(page.getByLabel('Adicionar material à contagem')).toHaveCount(0)
+  await expect(janela.getByRole('button', { name: 'Enviar para aprovação' })).toHaveCount(0)
+
+  await trocar(page, 'carlos')
+  janela = await abrirContagem()
   await adicionarMaterial(page, 'Adicionar material à contagem')
   await janela.getByLabel(`Quantidade contada de ${MATERIAL}`).fill('4')
   await janela.getByRole('button', { name: 'Enviar para aprovação' }).click()
   await expect(janela.getByText('Contagem enviada para aprovação.')).toBeVisible()
-  await expect(janela.getByRole('button', { name: 'Aprovar e ajustar o saldo' })).toHaveCount(0)
-
-  await trocar(page, 'carlos')
-  janela = await abrirContagem()
-  await expect(janela.getByText('Aguardando aprovação')).toBeVisible()
   await janela.getByRole('button', { name: 'Aprovar e ajustar o saldo' }).click()
   await expect(janela.getByText(/Contagem aprovada/)).toBeVisible()
   expect(saldo('RSP')).toBe(4)

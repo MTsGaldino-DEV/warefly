@@ -7,6 +7,8 @@ import { carregarTodos, supabase } from '../lib/supabase'
 import {
   basesComAlerta,
   COLUNAS_EVENTO,
+  comSeriais,
+  montarAplicados,
   montarColaboradores,
   montarConsumos,
   montarContagens,
@@ -20,6 +22,7 @@ import {
   montarReservas,
   montarRetiradas,
   montarSolicitacoes,
+  type AplicadoLinha,
   type CodigoPorId,
   type ContagemLinha,
   type EquipeLinha,
@@ -33,10 +36,12 @@ import {
   type ReservaLinha,
   type SaidaLinha,
   type SeparadoLinha,
+  type SerialLinha,
 } from './dados'
 import {
   BASES,
   coberturaDasBases,
+  type Aplicado,
   ehCodigoBase,
   validarAnexo,
   validarFoto,
@@ -68,6 +73,10 @@ export type NovaRetirada = { equipe: string; local: CodigoLocal; retiradoPor: st
 export type NovaSolicitacao = { base: CodigoBase; itens: { materialId: string; qtd: number }[]; observacao?: string }
 /** Decisão da análise de uma solicitação, por código do material. */
 export type Analise = { qtds: Record<string, number>; motivos: Record<string, string>; obs: Record<string, string>; obsGeral: string; veiculo?: string }
+/** Seriais bipados ou digitados por material, para gravar no documento. */
+export type SeriaisDoItem = { materialId: string; seriais: string[] }
+/** Uma linha da planilha do TraceOne (fn_seriais_traceone). */
+export type LinhaTraceOne = { materialSap: string; material: string; serial: string; matricula: string; recebedor: string; data: string; documento: string; tipo: string; local: string }
 /** Resposta da importação de reservas (rpc_importar_reservas). */
 export type ResultadoReservas = { aplicado: boolean; reservas: number; reservas_novas: number; itens: number; materiais_novos: number; erros: { linha: number; mensagem: string }[] }
 
@@ -76,16 +85,24 @@ export type ResultadoReservas = { aplicado: boolean; reservas: number; reservas_
  * confere tudo de novo em cada RPC.
  */
 export type Poderes = {
-  /** Aprova, despacha e atende retirada no 211 (operador do 211, gestora, admin). */
+  /** Separa, despacha e atende retirada no 211 (operador do 211, gestora, admin). */
   opera211: boolean
-  /** Gestora do almoxarifado ou admin: abre e aprova contagem. */
+  /** Aprova a solicitação das bases e define as quantidades (gestora e admin). O operador do 211 só vê as aprovadas. */
+  aprova: boolean
+  /** Gestora do almoxarifado ou admin: abre, conta e aprova contagem; cadastra equipe. */
   gestao: boolean
-  /** Bases que a pessoa opera: faz solicitação, conta e atende retirada nelas. */
+  /** Bases que a pessoa opera: faz solicitação e atende retirada nelas. */
   bases: CodigoBase[]
+  /** Locais cujo estoque a pessoa consulta (o banco devolve vazio para os outros). */
+  locais: CodigoLocal[]
   /** Vê as reservas CEMIG e define a base de origem das equipes. */
   veReservas: boolean
-  /** Importa a planilha de reservas do SAP. */
+  /** Importa, arquiva e reativa reserva (gestora e admin). O operador do 211 só consulta. */
   importaReservas: boolean
+  /** Vê as divergências: o operador de base e a equipe não veem. */
+  veDivergencias: boolean
+  /** Colaborador de equipe: só consulta o estoque das bases liberadas para a equipe. */
+  ehEquipe: boolean
 }
 
 export type DadosArmazem = {
@@ -111,6 +128,14 @@ export type DadosArmazem = {
   disponivel211: Map<string, number>
   /** Bases do grupo em que a pessoa é operadora de base. */
   basesDoOperador: CodigoBase[]
+  /** Bases liberadas para a equipe da pessoa (colaborador de equipe). */
+  basesDaEquipe: CodigoBase[]
+  /** A pessoa supervisiona algum grupo (mesmo sem atribuição em base, como a supervisão das motos). */
+  supervisionaGrupo: boolean
+  /** O que as equipes aplicaram nos serviços (últimos 90 dias): desconta do carro. */
+  aplicados: Aplicado[]
+  /** Códigos SAP dos materiais que saem por serial (medidor). */
+  serializados: Set<string>
   /** Kit mínimo do carro por tipo de equipe. */
   kit: KitPorTipo
   /** Grupos ativos (inclusive o da moto), para o cadastro de equipe. */
@@ -125,12 +150,20 @@ type Contexto = DadosArmazem & {
   /** Aprova e deixa separado para a base, sem despachar. */
   aprovarSolicitacao: (s: Solicitacao, a: Analise) => Promise<void>
   /** Aprova (se ainda não aprovada) e gera o despacho da solicitação. */
-  despacharSolicitacao: (s: Solicitacao, a: Analise) => Promise<Despacho | undefined>
+  despacharSolicitacao: (s: Solicitacao, a: Analise, seriais?: SeriaisDoItem[]) => Promise<Despacho | undefined>
+  /** O 211 não tem o aprovado: devolve para a gestão reaprovar. */
+  devolverSolicitacao: (s: Solicitacao, motivo: string) => Promise<void>
   cancelarSolicitacao: (s: Solicitacao, motivo: string) => Promise<void>
   criarDespacho: (d: NovoDespacho) => Promise<Despacho | undefined>
   /** Supervisor e operador de base que podem levar material do balcão do 211 para a base. */
   portadoresDe: (base: CodigoBase) => Promise<Portador[]>
   registrarRetirada: (r: NovaRetirada) => Promise<Retirada | undefined>
+  /** Grava (ou completa) os seriais de uma retirada ou de um despacho. */
+  registrarSeriais: (tipo: 'saida' | 'remessa', id: string, itens: SeriaisDoItem[]) => Promise<void>
+  /** Lança à mão o que a equipe aplicou (enquanto a automação do GDIS não traz). */
+  lancarAplicado: (equipeId: string, itens: { materialId: string; qtd: number }[], data: string, observacao?: string) => Promise<void>
+  /** Seriais que saíram no período, no formato da planilha do TraceOne. */
+  seriaisTraceOne: (de: string, ate: string) => Promise<LinhaTraceOne[]>
   anexarGuia: (tipo: 'remessa' | 'saida', id: string, arquivo: File) => Promise<void>
   linkDaGuia: (caminho: string) => Promise<string>
   definirOrigem: (equipeId: string, local: CodigoLocal | null) => Promise<void>
@@ -174,6 +207,10 @@ const VAZIO: DadosArmazem = {
   contagens: [],
   disponivel211: new Map(),
   basesDoOperador: [],
+  basesDaEquipe: [],
+  supervisionaGrupo: false,
+  aplicados: [],
+  serializados: new Set(),
   gruposEquipe: [],
   kit: { Moto: [], 'Moto/Multifuncional': [] },
 }
@@ -191,6 +228,10 @@ function diasAtras(n: number) {
   return d
 }
 const isoData = (d: Date) => d.toISOString().slice(0, 10)
+
+/** Itens com serial (medidor) de uma saída montada na tela. */
+const seriaisDosItens = (itens: { materialId?: string; seriais?: string[] }[]): SeriaisDoItem[] =>
+  itens.filter((i) => i.materialId && i.seriais?.length).map((i) => ({ materialId: i.materialId as string, seriais: i.seriais as string[] }))
 
 /** Erro de uma chamada ao Supabase vira exceção; o dado volta. */
 async function rpc<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
@@ -215,8 +256,8 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
     setDados((d) => ({ ...d, carregando: true, erro: null }))
     try {
       const desde = isoData(diasAtras(DIAS_HISTORICO))
-      const [grupos, saldos, consumoRes, disponivelRes, separadoRes, pedidos, remessas, saidas, equipes, colaboradores, divergencias, motivos, usuarios, reservas, contagens, kit, minimosEquipe, minimosLocal] = await Promise.all([
-        supabase.from('grupos').select('id, nome, tipo_equipe, ativo, operador_base_id, grupo_locais(almox_id)'),
+      const [grupos, saldos, consumoRes, disponivelRes, separadoRes, pedidos, remessas, saidas, equipes, colaboradores, divergencias, motivos, usuarios, reservas, contagens, kit, minimosEquipe, minimosLocal, aplicados, seriais, serializados, minhaEquipe] = await Promise.all([
+        supabase.from('grupos').select('id, nome, tipo_equipe, ativo, supervisor_id, operador_base_id, grupo_locais(almox_id)'),
         carregarTodos((de, ate) => supabase.from('v_saldo').select('almox_codigo, material_id, codigo_sap, descricao, unidade, saldo').order('almox_codigo').order('codigo_sap').range(de, ate)),
         supabase.rpc('fn_consumo', { p_de: desde, p_ate: isoData(new Date()) }),
         // Equipe e quem não opera nada recebem 42501: o disponível do 211 fica desconhecido (zero).
@@ -225,7 +266,7 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
         supabase.rpc('fn_separado_211'),
         supabase
           .from('pedidos')
-          .select(`id, numero, codigo, status, solicitante_id, criado_em, solicitado_em, observacao, pedido_itens(material_id, qtd_solicitada, qtd_aprovada, motivo_corte, ${MATERIAL}), remessas(numero, codigo)`)
+          .select(`id, numero, codigo, status, solicitante_id, criado_em, solicitado_em, observacao, devolvido_em, devolvido_por, motivo_devolucao, pedido_itens(material_id, qtd_solicitada, qtd_aprovada, motivo_corte, ${MATERIAL}), remessas(numero, codigo)`)
           .eq('atendente_id', id211)
           .or(`status.in.(solicitado,aprovado),criado_em.gte.${desde}`)
           .neq('status', 'rascunho')
@@ -251,8 +292,12 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
         supabase.from('kit_minimo').select(`tipo, qtd, ${MATERIAL}`),
         supabase.from('equipe_minimos').select(`equipe_id, qtd, ${MATERIAL}`),
         supabase.from('minimos_local').select(`almox_id, material_id, qtd, ${MATERIAL}`),
+        supabase.from('consumos_equipe').select(`equipe_id, quantidade, data_servico, origem, ${MATERIAL}`).gte('data_servico', desde),
+        supabase.from('seriais_movimentados').select('serial, material_id, saida_id, remessa_id').gte('registrado_em', desde),
+        supabase.from('materiais').select('codigo_sap').eq('serializado', true),
+        supabase.rpc('fn_bases_da_minha_equipe'),
       ])
-      for (const r of [grupos, consumoRes, pedidos, remessas, saidas, equipes, colaboradores, divergencias, motivos, usuarios, reservas, contagens, kit, minimosEquipe, minimosLocal]) if (r.error) throw r.error
+      for (const r of [grupos, consumoRes, pedidos, remessas, saidas, equipes, colaboradores, divergencias, motivos, usuarios, reservas, contagens, kit, minimosEquipe, minimosLocal, aplicados, seriais, serializados, minhaEquipe]) if (r.error) throw r.error
       if (minha !== versao.current) return null
 
       const nomes = new Map((usuarios.data ?? []).map((u) => [u.id ?? '', u.nome ?? '']))
@@ -269,6 +314,8 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
         .filter((g) => meuId && g.operador_base_id === meuId)
         .flatMap((g) => g.grupo_locais.map((l) => codigoDe.get(l.almox_id) ?? ''))
         .filter(ehCodigoBase)
+      const basesDaEquipe = ((minhaEquipe.data ?? []) as unknown as string[]).map((id) => codigoDe.get(id) ?? '').filter(ehCodigoBase)
+      const linhasSerial = (seriais.data ?? []) as SerialLinha[]
 
       const novos: DadosArmazem = {
         carregando: false,
@@ -276,9 +323,9 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
         grupos: montarGrupos(linhasGrupo, codigoDe),
         estoques,
         consumos,
-        solicitacoes: montarSolicitacoes((pedidos.data ?? []) as unknown as PedidoLinha[], codigoDe, disponivel, estoques, consumos, separados),
-        despachos: montarDespachos((remessas.data ?? []) as unknown as RemessaLinha[], codigoDe, nomes),
-        retiradas: montarRetiradas((saidas.data ?? []) as unknown as SaidaLinha[], codigoDe, nomes),
+        solicitacoes: montarSolicitacoes((pedidos.data ?? []) as unknown as PedidoLinha[], codigoDe, disponivel, estoques, consumos, separados, nomes),
+        despachos: comSeriais(montarDespachos((remessas.data ?? []) as unknown as RemessaLinha[], codigoDe, nomes), linhasSerial, 'remessa_id'),
+        retiradas: comSeriais(montarRetiradas((saidas.data ?? []) as unknown as SaidaLinha[], codigoDe, nomes), linhasSerial, 'saida_id'),
         equipes: montarEquipes(linhasEquipe, linhasGrupo, linhasColab, codigoDe, (minimosEquipe.data ?? []) as unknown as MinimoEquipeLinha[]),
         kit: montarKit((kit.data ?? []) as unknown as KitLinha[]),
         colaboradores: montarColaboradores(linhasColab, linhasEquipe, linhasGrupo),
@@ -291,6 +338,10 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
         contagens: montarContagens((contagens.data ?? []) as unknown as ContagemLinha[], codigoDe),
         disponivel211: disponivel,
         basesDoOperador,
+        basesDaEquipe,
+        supervisionaGrupo: linhasGrupo.some((g) => meuId && g.supervisor_id === meuId),
+        aplicados: montarAplicados((aplicados.data ?? []) as unknown as AplicadoLinha[]),
+        serializados: new Set((serializados.data ?? []).map((m) => m.codigo_sap)),
         gruposEquipe: linhasGrupo.filter((g) => g.ativo).map((g) => ({ id: g.id, nome: g.nome, tipo: g.tipo_equipe === 'moto' ? 'Moto' : 'Moto/Multifuncional' })),
       }
       setDados(novos)
@@ -310,15 +361,25 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
     const minhas = ativo ? atribuicoes : []
     const em = (codigo: string, funcoes: string[]) => minhas.some((a) => a.almox_id === idPorCodigo.get(codigo) && funcoes.includes(a.funcao))
     const operador211 = em('211', ['operador'])
-    const responsavelBases = BASES.map((b) => b.codigo).filter((c) => em(c, ['responsavel']))
+    const todas = BASES.map((b) => b.codigo)
+    const responsavelBases = todas.filter((c) => em(c, ['responsavel']))
+    const supervisorBases = todas.filter((c) => em(c, ['responsavel', 'supervisor']))
+    const veTudo = ehAdmin || ehGestora || operador211
+    const soOperadorBase = !ehAdmin && minhas.length === 0 && dados.basesDoOperador.length > 0
+    // Sem atribuição e sem papel em grupo: é colaborador de equipe (só consulta as bases liberadas para ela).
+    const ehEquipe = ativo && !ehAdmin && dados.grupos.length > 0 && minhas.length === 0 && dados.basesDoOperador.length === 0 && !dados.supervisionaGrupo
     return {
       opera211: ehAdmin || em('211', ['responsavel', 'operador']),
+      aprova: ehAdmin || ehGestora,
       gestao: ehAdmin || ehGestora,
-      bases: ehAdmin ? BASES.map((b) => b.codigo) : [...new Set([...responsavelBases, ...dados.basesDoOperador])],
-      veReservas: ehAdmin || ehGestora || operador211,
+      bases: ehAdmin ? todas : [...new Set([...responsavelBases, ...dados.basesDoOperador])],
+      locais: veTudo ? ['211', ...todas] : ehEquipe ? dados.basesDaEquipe : [...new Set([...supervisorBases, ...dados.basesDoOperador])],
+      veReservas: veTudo,
       importaReservas: ehAdmin || ehGestora,
+      veDivergencias: !soOperadorBase && !ehEquipe,
+      ehEquipe,
     }
-  }, [perfil, atribuicoes, idPorCodigo, ehAdmin, ehGestora, dados.basesDoOperador])
+  }, [perfil, atribuicoes, idPorCodigo, ehAdmin, ehGestora, dados.basesDoOperador, dados.basesDaEquipe, dados.supervisionaGrupo, dados.grupos.length])
 
   const aprovar = useCallback(async (s: Solicitacao, a: Analise) => {
     const qtd = (codigo: string) => a.qtds[codigo] ?? 0
@@ -337,14 +398,51 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
     [aprovar, recarregar],
   )
 
+  const gravarSeriais = useCallback(async (tipo: 'saida' | 'remessa', id: string, itens: SeriaisDoItem[]) => {
+    const com = itens.filter((i) => i.seriais.length)
+    if (!com.length) return
+    await rpc(supabase.rpc('rpc_registrar_seriais', { p_tipo: tipo, p_documento_id: id, p_itens: com.map((i) => ({ material_id: i.materialId, seriais: i.seriais })) }))
+  }, [])
+
+  const registrarSeriais = useCallback(
+    async (tipo: 'saida' | 'remessa', id: string, itens: SeriaisDoItem[]) => {
+      await gravarSeriais(tipo, id, itens)
+      await recarregar()
+    },
+    [gravarSeriais, recarregar],
+  )
+
+  // Documento gravado e seriais recusados: o documento fica, e os seriais são completados na janela dele.
+  const comSeriaisDepois = useCallback(
+    async (tipo: 'saida' | 'remessa', id: string | null, itens: SeriaisDoItem[] | undefined) => {
+      if (!id) return
+      try {
+        await gravarSeriais(tipo, id, itens ?? [])
+      } catch (e) {
+        await recarregar()
+        throw new Error(`Documento gravado, mas os seriais não: ${mensagemErro(e)} Abra o documento e registre os seriais de novo.`, { cause: e })
+      }
+    },
+    [gravarSeriais, recarregar],
+  )
+
   const despacharSolicitacao = useCallback(
-    async (s: Solicitacao, a: Analise) => {
+    async (s: Solicitacao, a: Analise, seriais?: SeriaisDoItem[]) => {
       if (s.situacao === 'aguardando') await aprovar(s, a)
       const enviar = s.itens.filter((i) => (a.qtds[i.codigo] ?? 0) > 0).map((i) => ({ material_id: i.materialId, qtd_enviada: a.qtds[i.codigo] }))
       const id = await rpc(supabase.rpc('rpc_enviar_remessa_pedido', { p_pedido_id: s.id, p_itens: enviar, p_observacao: a.obsGeral.trim() || undefined, p_veiculo: a.veiculo?.trim() || undefined }))
+      await comSeriaisDepois('remessa', id, seriais)
       return (await recarregar())?.despachos.find((d) => d.id === id)
     },
-    [aprovar, recarregar],
+    [aprovar, comSeriaisDepois, recarregar],
+  )
+
+  const devolverSolicitacao = useCallback(
+    async (s: Solicitacao, motivo: string) => {
+      await rpc(supabase.rpc('rpc_devolver_pedido', { p_pedido_id: s.id, p_motivo: motivo }))
+      await recarregar()
+    },
+    [recarregar],
   )
 
   const criarSolicitacao = useCallback(
@@ -373,9 +471,10 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       const id = d.portadorId
         ? await rpc(supabase.rpc('rpc_retirada_balcao', { p_destino_id: base, p_portador_id: d.portadorId, p_itens: itens, p_id: novoId() }))
         : await rpc(supabase.rpc('rpc_criar_despacho', { p_destino_id: base, p_itens: itens, p_veiculo: d.veiculo || undefined, p_id: novoId() }))
+      await comSeriaisDepois('remessa', id, seriaisDosItens(d.itens))
       return (await recarregar())?.despachos.find((x) => x.id === id)
     },
-    [idPorCodigo, recarregar],
+    [idPorCodigo, comSeriaisDepois, recarregar],
   )
   const portadoresDe = useCallback(
     async (base: CodigoBase) => ((await rpc(supabase.rpc('fn_portadores', { p_base_id: idPorCodigo.get(base) ?? '' }))) ?? []) as Portador[],
@@ -396,10 +495,42 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
           p_id: novoId(),
         }),
       )
+      await comSeriaisDepois('saida', id, seriaisDosItens(r.itens))
       return (await recarregar())?.retiradas.find((x) => x.id === id)
     },
-    [idPorCodigo, recarregar],
+    [idPorCodigo, comSeriaisDepois, recarregar],
   )
+
+  const lancarAplicado = useCallback(
+    async (equipeId: string, itens: { materialId: string; qtd: number }[], data: string, observacao?: string) => {
+      await rpc(
+        supabase.rpc('rpc_lancar_consumo_equipe', {
+          p_equipe_id: equipeId,
+          p_itens: itens.map((i) => ({ material_id: i.materialId, quantidade: i.qtd })),
+          p_data: data,
+          p_observacao: observacao?.trim() || undefined,
+          p_id: novoId(),
+        }),
+      )
+      await recarregar()
+    },
+    [recarregar],
+  )
+
+  const seriaisTraceOne = useCallback(async (de: string, ate: string): Promise<LinhaTraceOne[]> => {
+    const linhas = (await rpc(supabase.rpc('fn_seriais_traceone', { p_de: de, p_ate: ate }))) ?? []
+    return linhas.map((l) => ({
+      materialSap: l.material_sap,
+      material: l.material,
+      serial: l.serial,
+      matricula: l.matricula ?? '',
+      recebedor: l.recebedor ?? '',
+      data: l.data_atribuicao,
+      documento: l.documento ?? '',
+      tipo: l.tipo,
+      local: l.local_codigo,
+    }))
+  }, [])
 
   const anexarGuia = useCallback(
     async (tipo: 'remessa' | 'saida', id: string, arquivo: File) => {
@@ -549,10 +680,14 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       criarSolicitacao,
       aprovarSolicitacao,
       despacharSolicitacao,
+      devolverSolicitacao,
       cancelarSolicitacao,
       criarDespacho,
       portadoresDe,
       registrarRetirada,
+      registrarSeriais,
+      lancarAplicado,
+      seriaisTraceOne,
       anexarGuia,
       linkDaGuia,
       definirOrigem,
@@ -571,7 +706,7 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       historicoDe,
       inventariosDe,
     }),
-    [dados, poderes, recarregar, criarSolicitacao, aprovarSolicitacao, despacharSolicitacao, cancelarSolicitacao, criarDespacho, portadoresDe, registrarRetirada, anexarGuia, linkDaGuia, definirOrigem, salvarEquipe, abrirContagem, salvarContagem, enviarContagem, aprovarContagem, devolverContagem, cancelarContagem, importarReservas, arquivarReserva, reativarReserva, anexarFotoDespacho, linksDasFotos, historicoDe, inventariosDe],
+    [dados, poderes, recarregar, criarSolicitacao, aprovarSolicitacao, despacharSolicitacao, devolverSolicitacao, cancelarSolicitacao, criarDespacho, portadoresDe, registrarRetirada, registrarSeriais, lancarAplicado, seriaisTraceOne, anexarGuia, linkDaGuia, definirOrigem, salvarEquipe, abrirContagem, salvarContagem, enviarContagem, aprovarContagem, devolverContagem, cancelarContagem, importarReservas, arquivarReserva, reativarReserva, anexarFotoDespacho, linksDasFotos, historicoDe, inventariosDe],
   )
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

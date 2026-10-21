@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   basesComAlerta,
+  comSeriais,
+  montarAplicados,
   decisaoDe,
   guiaMaisRecente,
   lerVeiculo,
@@ -302,6 +304,28 @@ describe('contagens de inventário', () => {
     )
     expect(lista).toEqual([
       { id: 'c1', codigo: 'INV-2026-00001', local: 'MNT', situacao: 'enviada', aberta: '18/10/2026 08:00', observacao: undefined, motivoDevolucao: undefined, itens: [{ materialId: 'm1', material: 'Fita', codigo: '100', unidade: 'PC', qtd: 7 }] },
+    ])
+  })
+})
+
+describe('seriais e aplicado', () => {
+  it('põe os seriais no item certo de cada documento', () => {
+    const docs = [
+      { id: 'r1', itens: [{ materialId: 'm1', qtd: 2 }, { materialId: 'm2', qtd: 1 }] },
+      { id: 'r2', itens: [{ materialId: 'm1', qtd: 1 }] },
+    ]
+    const r = comSeriais(docs, [
+      { serial: 'B2', material_id: 'm1', saida_id: 'r1', remessa_id: null },
+      { serial: 'A1', material_id: 'm1', saida_id: 'r1', remessa_id: null },
+      { serial: 'Z9', material_id: 'm1', saida_id: null, remessa_id: 'r2' },
+    ], 'saida_id')
+    expect(r[0].itens[0]).toEqual({ materialId: 'm1', qtd: 2, seriais: ['A1', 'B2'] })
+    expect(r[0].itens[1]).toEqual({ materialId: 'm2', qtd: 1 })
+    expect(r[1]).toBe(docs[1])
+  })
+  it('aplicado vem com a data no formato da tela', () => {
+    expect(montarAplicados([{ equipe_id: 'e1', quantidade: 3, data_servico: '2026-10-20', origem: 'gdis', materiais: { codigo_sap: '7801', descricao: 'Parafuso', unidade: 'PC' } }])).toEqual([
+      { equipe: 'e1', codigo: '7801', material: 'Parafuso', unidade: 'PC', qtd: 3, data: '20/10/2026', origem: 'gdis' },
     ])
   })
 })

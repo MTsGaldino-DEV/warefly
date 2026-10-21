@@ -178,10 +178,14 @@ select tests.como('OP211');
 select is((select disponivel from fn_disponivel_211() where material_id = tests.m('PARAF')), 70::numeric, 'fn_disponivel_211 mostra o disponível');
 select is((select separado from fn_disponivel_211() where material_id = tests.m('PARAF')), 30::numeric, 'fn_disponivel_211 mostra o separado');
 select is((select base_codigo from fn_separado_211() where material_id = tests.m('PARAF')), 'RSP', 'separado para Resplendor');
+select throws_ok($$ select rpc_aprovar_pedido(tests.id('sol2'), tests.j('[{"material_id":"PARAF","qtd_aprovada":70,"motivo_corte":"Disponível do 211"}]')) $$,
+  '42501', null, 'operador do 211 não aprova: só separa e despacha');
+reset role;
+select tests.como('GESTORA');
 select throws_like($$ select rpc_aprovar_pedido(tests.id('sol2'), tests.j('[{"material_id":"PARAF","qtd_aprovada":80}]')) $$,
   '%Disponível de 7901%', 'aprovar acima do disponível é recusado');
 select lives_ok($$ select rpc_aprovar_pedido(tests.id('sol2'), tests.j('[{"material_id":"PARAF","qtd_aprovada":70,"motivo_corte":"Disponível do 211"}]')) $$,
-  'operador do 211 aprova até o disponível');
+  'gestora aprova até o disponível');
 select is(tests.disp('PARAF'), 0::numeric, 'todo o paraf está separado');
 reset role;
 
@@ -190,18 +194,21 @@ select is((select disponivel from fn_disponivel_211() where material_id = tests.
 select throws_ok($$ select * from fn_separado_211() $$, '42501', null, 'supervisor não vê o detalhe do separado');
 reset role;
 
--- Quem criou não aprova (Vinícius passa a operar o 211 só para este caso).
-insert into atribuicoes (almox_id, usuario_id, funcao) values (tests.a('211'), tests.u('VINI'), 'operador');
+-- Quem criou não aprova (Vinícius passa a responder pelo 211 só para este caso).
+insert into atribuicoes (almox_id, usuario_id, funcao) values (tests.a('211'), tests.u('VINI'), 'responsavel');
 select tests.como('VINI');
 select tests.guarda('sol3', rpc_criar_solicitacao(tests.a('AIM'), tests.j('[{"material_id":"CONEC","qtd":2}]')));
 select throws_like($$ select rpc_aprovar_pedido(tests.id('sol3'), tests.j('[{"material_id":"CONEC","qtd_aprovada":2}]')) $$,
   '%Quem fez a solicitação%', 'quem criou a solicitação não aprova');
 reset role;
-delete from atribuicoes where usuario_id = tests.u('VINI') and funcao = 'operador';
+delete from atribuicoes where usuario_id = tests.u('VINI') and almox_id = tests.a('211');
 
 -- Cancelar a aprovada libera o separado.
 select tests.como('OP211');
-select lives_ok($$ select rpc_cancelar_pedido(tests.id('sol2'), 'Base desistiu') $$, 'operador do 211 cancela a aprovada');
+select throws_ok($$ select rpc_cancelar_pedido(tests.id('sol2'), 'Base desistiu') $$, '42501', null, 'operador do 211 não cancela a aprovada');
+reset role;
+select tests.como('GESTORA');
+select lives_ok($$ select rpc_cancelar_pedido(tests.id('sol2'), 'Base desistiu') $$, 'gestora cancela a aprovada');
 select is(tests.disp('PARAF'), 70::numeric, 'cancelar devolve o separado ao disponível');
 reset role;
 
@@ -292,23 +299,35 @@ select throws_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"mat
   '42501', null, 'supervisor de outro grupo não conta');
 reset role;
 select tests.como('OPBV');
+select throws_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"CONEC","qtd_contada":2}]')) $$,
+  '42501', null, 'operador de base só consulta: não conta');
+reset role;
+select tests.como('VICTOR');
+select throws_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"CONEC","qtd_contada":2}]')) $$,
+  '42501', null, 'supervisor só consulta: não conta');
+reset role;
+select tests.como('OP211');
+select throws_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"CONEC","qtd_contada":2}]')) $$,
+  '42501', null, 'operador do 211 só consulta: não conta');
+reset role;
+select tests.como('GESTORA');
 select lives_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"CONEC","qtd_contada":2},{"material_id":"PARAF","qtd_contada":9}]')) $$,
-  'operador de base lança a contagem');
+  'gestora lança a contagem');
 select lives_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"PARAF","qtd_contada":null}]')) $$,
   'quantidade vazia tira o material da contagem');
 select is((select count(*)::int from contagem_itens where contagem_id = tests.id('inv1')), 1, 'sobrou um material na contagem');
-select lives_ok($$ select rpc_enviar_contagem(tests.id('inv1')) $$, 'base envia a contagem');
+select lives_ok($$ select rpc_enviar_contagem(tests.id('inv1')) $$, 'gestora envia a contagem');
 select throws_like($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"CONEC","qtd_contada":3}]')) $$,
   '%não está aberta%', 'contagem enviada não muda');
-select throws_ok($$ select rpc_aprovar_contagem(tests.id('inv1')) $$, '42501', null, 'base não aprova a própria contagem');
+reset role;
+select tests.como('VICTOR');
+select throws_ok($$ select rpc_aprovar_contagem(tests.id('inv1')) $$, '42501', null, 'supervisor não aprova a contagem');
 reset role;
 select tests.como('GESTORA');
 select throws_like($$ select rpc_devolver_contagem(tests.id('inv1'), ' ') $$, '%recontado%', 'devolver pede o motivo');
 select lives_ok($$ select rpc_devolver_contagem(tests.id('inv1'), 'Recontar o conector') $$, 'gestora devolve para recontagem');
-reset role;
-select tests.como('VICTOR');
-select lives_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"CONEC","qtd_contada":1}]')) $$, 'supervisor reconta');
-select lives_ok($$ select rpc_enviar_contagem(tests.id('inv1')) $$, 'supervisor envia de novo');
+select lives_ok($$ select rpc_salvar_contagem(tests.id('inv1'), tests.j('[{"material_id":"CONEC","qtd_contada":1}]')) $$, 'gestora reconta');
+select lives_ok($$ select rpc_enviar_contagem(tests.id('inv1')) $$, 'gestora envia de novo');
 reset role;
 select tests.como('GESTORA');
 select lives_ok($$ select rpc_aprovar_contagem(tests.id('inv1')) $$, 'gestora aprova a contagem');

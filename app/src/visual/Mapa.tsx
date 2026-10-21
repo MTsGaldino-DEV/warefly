@@ -33,6 +33,7 @@ import {
   type Equipe,
   type Estoques,
   type Grupo,
+  type Aplicado,
   type KitPorTipo,
   type Nivel,
   type NivelItem,
@@ -389,7 +390,7 @@ type PropsGeral = {
 }
 
 function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBase }: PropsGeral) {
-  const { grupos, estoques, alertas, equipes, retiradas, despachos: todos, kit } = useDados()
+  const { grupos, estoques, alertas, equipes, retiradas, despachos: todos, kit, aplicados } = useDados()
   // Só despacho que ainda não chegou vira caminhão na rua.
   const despachos = useMemo(() => todos.filter((d) => d.ativo && !d.recebidoPor), [todos])
   const ativos = useMemo(() => new Set(despachos.map((d) => d.base)), [despachos])
@@ -403,15 +404,15 @@ function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBas
       nos.map((n): NoMapa => {
         if (n.type === 'base') {
           const c = n.data.codigo
-          return { ...n, data: { ...n.data, nivel: nivelDoLocal(estoques[c] ?? []), divergencia: alertas.includes(c), ativo: ativos.has(c), equipes: nivelDasEquipes(c, equipes, retiradas, kit) } }
+          return { ...n, data: { ...n.data, nivel: nivelDoLocal(estoques[c] ?? []), divergencia: alertas.includes(c), ativo: ativos.has(c), equipes: nivelDasEquipes(c, equipes, retiradas, kit, aplicados) } }
         }
         if (n.type === 'geral') {
           const linhas = estoques['211'] ?? []
-          return { ...n, data: { ...n.data, materiais: linhas.length, nivel: nivelDoLocal(linhas), ativo: ativos.size > 0, equipes: nivelDasEquipes('211', equipes, retiradas, kit) } }
+          return { ...n, data: { ...n.data, materiais: linhas.length, nivel: nivelDoLocal(linhas), ativo: ativos.size > 0, equipes: nivelDasEquipes('211', equipes, retiradas, kit, aplicados) } }
         }
         return n
       }),
-    [nos, ativos, equipes, retiradas, estoques, alertas, kit],
+    [nos, ativos, equipes, retiradas, estoques, alertas, kit, aplicados],
   )
 
   const aoSoltar = useCallback((_: unknown, _no: NoMapa, todos: NoMapa[]) => {
@@ -531,7 +532,7 @@ function NoEquipe({ data }: NodeProps<Node<DadosEquipe, 'equipe'>>) {
 
 const TIPOS_NO_FOCO = { armario: NoArmario, equipe: NoEquipe }
 
-function nosDaBase(codigo: CodigoBase, equipes: Equipe[], retiradas: Retirada[], grupos: Grupo[], estoques: Estoques, kit: KitPorTipo): { nos: NoFoco[]; arestas: ArestaMapa[] } {
+function nosDaBase(codigo: CodigoBase, equipes: Equipe[], retiradas: Retirada[], grupos: Grupo[], estoques: Estoques, kit: KitPorTipo, aplicados: Aplicado[]): { nos: NoFoco[]; arestas: ArestaMapa[] } {
   const daOrigem = equipesDaOrigem(codigo, equipes)
   const larguraMax = Math.min(daOrigem.length, POR_LINHA) * PASSO_EQUIPE - (PASSO_EQUIPE - LARGURA_EQUIPE)
   const grupo = grupos.find((g) => g.bases.includes(codigo))
@@ -549,12 +550,12 @@ function nosDaBase(codigo: CodigoBase, equipes: Equipe[], retiradas: Retirada[],
     const linha = Math.floor(i / POR_LINHA)
     const naLinha = Math.min(POR_LINHA, daOrigem.length - linha * POR_LINHA)
     const desloc = ((Math.min(daOrigem.length, POR_LINHA) - naLinha) * PASSO_EQUIPE) / 2
-    const carro = estoqueDoCarro(e.id, retiradas)
+    const carro = estoqueDoCarro(e.id, retiradas, aplicados)
     nos.push({
       id: `equipe-${e.id}`,
       type: 'equipe',
       position: { x: desloc + (i % POR_LINHA) * PASSO_EQUIPE, y: Y_EQUIPES + linha * PASSO_LINHA },
-      data: { equipe: e, materiais: carro.length, unidades: carro.reduce((t, x) => t + x.qtd, 0), pendentes: retiradas.filter((r) => r.equipe === e.id && retiradaPendente(r)).length, ordem: i, nivel: nivelDaEquipe(e, retiradas, kit) },
+      data: { equipe: e, materiais: carro.length, unidades: carro.reduce((t, x) => t + x.qtd, 0), pendentes: retiradas.filter((r) => r.equipe === e.id && retiradaPendente(r)).length, ordem: i, nivel: nivelDaEquipe(e, retiradas, kit, aplicados) },
     })
     arestas.push({ id: `e-${e.id}`, source: 'armario', target: `equipe-${e.id}`, type: 'rede', data: { ativo: carro.length > 0 } })
   })
@@ -573,8 +574,8 @@ type PropsBase = {
 }
 
 function MapaDaBaseInterno({ codigo, onVoltar, onAbrirEquipe, onEstoque, onNovaEquipe }: PropsBase) {
-  const { equipes, retiradas, grupos, estoques, poderes, kit } = useDados()
-  const { nos, arestas } = useMemo(() => nosDaBase(codigo, equipes, retiradas, grupos, estoques, kit), [codigo, equipes, retiradas, grupos, estoques, kit])
+  const { equipes, retiradas, grupos, estoques, poderes, kit, aplicados } = useDados()
+  const { nos, arestas } = useMemo(() => nosDaBase(codigo, equipes, retiradas, grupos, estoques, kit, aplicados), [codigo, equipes, retiradas, grupos, estoques, kit, aplicados])
   const daOrigem = nos.length - 1
   const nivel = nos[0].type === 'armario' ? nos[0].data.nivel : 'ok'
   return (

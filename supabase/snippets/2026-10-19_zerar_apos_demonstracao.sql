@@ -39,6 +39,8 @@ alter table public.eventos disable trigger eventos_imutavel_truncate;
 -- em vez de apagar algo sem aviso.
 truncate table
   public.movimentacoes,
+  public.seriais_movimentados,
+  public.consumos_equipe,
   public.guias_assinadas,
   public.remessa_fotos,
   public.divergencia_justificativas,

@@ -5,6 +5,7 @@
 import {
   BASES,
   DIAS_ALERTA_RESERVA,
+  type Aplicado,
   dataHora,
   documento,
   ehCodigoBase,
@@ -37,7 +38,7 @@ import {
 type MaterialLinha = { codigo_sap: string; descricao: string; unidade: string } | null
 type GuiaLinha = { caminho: string; formato: string; anexado_em: string; anexado_por: string }
 
-export type GrupoLinha = { id: string; nome: string; tipo_equipe: 'moto' | 'multifuncional'; ativo: boolean; operador_base_id?: string | null; grupo_locais: { almox_id: string }[] }
+export type GrupoLinha = { id: string; nome: string; tipo_equipe: 'moto' | 'multifuncional'; ativo: boolean; supervisor_id?: string | null; operador_base_id?: string | null; grupo_locais: { almox_id: string }[] }
 export type SaldoLinha = { almox_codigo: string | null; material_id: string | null; codigo_sap: string | null; descricao: string | null; unidade: string | null; saldo: number | null }
 export type ConsumoLinha = { almox_codigo: string; codigo_sap: string; quantidade: number }
 export type SeparadoLinha = { codigo_sap: string; pedido_id: string; pedido_codigo: string | null; base_codigo: string; qtd: number }
@@ -50,6 +51,9 @@ export type PedidoLinha = {
   criado_em: string
   solicitado_em: string | null
   observacao: string | null
+  devolvido_em?: string | null
+  devolvido_por?: string | null
+  motivo_devolucao?: string | null
   pedido_itens: { material_id: string; qtd_solicitada: number; qtd_aprovada: number | null; motivo_corte: string | null; materiais: MaterialLinha }[]
   remessas: { numero: number; codigo: string | null } | { numero: number; codigo: string | null }[] | null
 }
@@ -230,7 +234,15 @@ export const numeroDoc = (codigo: string | null | undefined, prefixo: string, nu
  * depois de aprovada, vale o que foi aprovado. O separado lista o que está
  * reservado para as outras solicitações aprovadas.
  */
-export function montarSolicitacoes(linhas: PedidoLinha[], codigoDe: CodigoPorId, disponivel: Map<string, number>, estoques: Estoques, consumos: Consumos, separados: SeparadoLinha[] = []): Solicitacao[] {
+export function montarSolicitacoes(
+  linhas: PedidoLinha[],
+  codigoDe: CodigoPorId,
+  disponivel: Map<string, number>,
+  estoques: Estoques,
+  consumos: Consumos,
+  separados: SeparadoLinha[] = [],
+  nomes: Map<string, string> = new Map(),
+): Solicitacao[] {
   const lista: Solicitacao[] = []
   for (const p of linhas) {
     const base = codigoDe.get(p.solicitante_id) ?? ''
@@ -270,6 +282,9 @@ export function montarSolicitacoes(linhas: PedidoLinha[], codigoDe: CodigoPorId,
       despacho: remessa ? numeroDoc(remessa.codigo, 'REM', remessa.numero) : undefined,
       observacao: p.observacao ?? undefined,
       itens,
+      ...(p.status === 'solicitado' && p.devolvido_em && p.motivo_devolucao
+        ? { devolucao: { motivo: p.motivo_devolucao, em: dataHora(p.devolvido_em), por: nomes.get(p.devolvido_por ?? '') ?? '—' } }
+        : {}),
     })
   }
   return lista.sort((a, b) => b.numero.localeCompare(a.numero))
@@ -485,4 +500,37 @@ export function montarContagens(linhas: ContagemLinha[], codigoDe: CodigoPorId):
     })
   }
   return lista
+}
+
+export type SerialLinha = { serial: string; material_id: string; saida_id: string | null; remessa_id: string | null }
+
+/** Põe os seriais gravados em cada item do documento (retirada pela saida_id, despacho pela remessa_id). */
+export function comSeriais<T extends { id: string; itens: { materialId?: string; seriais?: string[] }[] }>(docs: T[], seriais: SerialLinha[], campo: 'saida_id' | 'remessa_id'): T[] {
+  const porDoc = new Map<string, Map<string, string[]>>()
+  for (const s of seriais) {
+    const doc = s[campo]
+    if (!doc) continue
+    const porMaterial = porDoc.get(doc) ?? porDoc.set(doc, new Map()).get(doc)!
+    porMaterial.set(s.material_id, [...(porMaterial.get(s.material_id) ?? []), s.serial])
+  }
+  return docs.map((d) => {
+    const porMaterial = porDoc.get(d.id)
+    if (!porMaterial) return d
+    return { ...d, itens: d.itens.map((i) => (i.materialId && porMaterial.has(i.materialId) ? { ...i, seriais: [...porMaterial.get(i.materialId)!].sort() } : i)) }
+  })
+}
+
+export type AplicadoLinha = { equipe_id: string; quantidade: number; data_servico: string; origem: string; materiais: MaterialLinha }
+
+/** Aplicado das equipes (consumos_equipe). */
+export function montarAplicados(linhas: AplicadoLinha[]): Aplicado[] {
+  return linhas.map((l) => ({
+    equipe: l.equipe_id,
+    codigo: l.materiais?.codigo_sap ?? '',
+    material: l.materiais?.descricao ?? '',
+    unidade: l.materiais?.unidade ?? '',
+    qtd: Number(l.quantidade),
+    data: l.data_servico.split('-').reverse().join('/'),
+    origem: l.origem === 'gdis' ? 'gdis' : 'manual',
+  }))
 }

@@ -2,6 +2,8 @@ import { animate, AnimatePresence, motion, useMotionValue, useTransform } from '
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { mensagemErro } from '../lib/erros'
+import { baixarPlanilha } from '../lib/planilha'
+import { linhasTraceOne, nomeArquivoTraceOne, semMatricula } from '../lib/traceone'
 import { useDados } from './DadosArmazem'
 import {
   atendimento,
@@ -9,12 +11,17 @@ import {
   colaborador,
   COBERTURA_BOA,
   COBERTURA_CRITICA,
+  DIAS_SERIE,
+  diaDe,
+  diasAtras,
   emCaixas,
+  entregasPorDia,
   nivelDoItem,
   nivelDoLocal,
   nomeLocal,
   RECURSOS,
   retiradaPendente,
+  retiradasPorDia,
   saldoReserva,
   validarAnexo,
   docDaRetirada,
@@ -93,13 +100,13 @@ export function Contador({ valor, casas = 0 }: { valor: number; casas?: number }
 }
 
 function Barras({ valores, cor, destaque }: { valores: number[]; cor: string; destaque: number[] }) {
-  const max = Math.max(...valores)
+  const max = Math.max(...valores, 1)
   return (
     <div className="barras" aria-hidden="true">
       {valores.map((v, i) => (
         <motion.span
           key={i}
-          style={{ height: `${(v / max) * 100}%`, background: destaque.includes(i) ? cor : undefined }}
+          style={{ height: `${Math.max(6, (v / max) * 100)}%`, background: destaque.includes(i) ? cor : undefined }}
           initial={{ scaleY: 0 }}
           animate={{ scaleY: 1 }}
           transition={{ delay: 0.25 + i * 0.03, ...MOLA }}
@@ -129,7 +136,7 @@ export function Indicadores({ lista }: { lista: Indicador[] }) {
             </div>
             <div className="indicador-legenda">{k.legenda}</div>
           </div>
-          <Barras valores={k.barras} cor={COR_TOM[k.tom]} destaque={[k.barras.length - 5, k.barras.length - 4]} />
+          <Barras valores={k.barras} cor={COR_TOM[k.tom]} destaque={[k.barras.length - 2, k.barras.length - 1]} />
         </div>
       ))}
     </div>
@@ -554,15 +561,66 @@ function CartaoGrafico({
   )
 }
 
-/** Gráficos de baixo. Só a cobertura, calculada do saldo e do consumo de 90 dias; entregas volta com histórico suficiente. */
+function caminhoLinha(valores: number[], max: number, largura: number, altura: number) {
+  return valores.map((v, i) => `${i ? 'L' : 'M'}${((i / (valores.length - 1)) * largura).toFixed(1)} ${(altura - (v / max) * altura).toFixed(1)}`).join(' ')
+}
+
+/** Eixo de 0 a um número redondo: até 10 de 2 em 2, depois de 10 em 10. Metade sempre inteira. */
+const topoEixo = (valores: number[]) => {
+  const m = Math.max(...valores, 1)
+  return m <= 10 ? Math.ceil(m / 2) * 2 : Math.ceil(m / 10) * 10
+}
+
+/** Duas séries por dia: a principal (verde) e a de comparação (cinza). O ponto marca o dia de maior valor da principal. */
+function GraficoLinhas({ a, b, rotulo }: { a: number[]; b: number[]; rotulo: string }) {
+  const max = topoEixo([...a, ...b])
+  const pico = a.indexOf(Math.max(...a))
+  const px = (pico / (a.length - 1)) * 400
+  const py = 96 - (a[pico] / max) * 96
+  return (
+    <div className="grafico-v2 linhas">
+      <div className="eixo-y" aria-hidden="true">
+        <span>{max}</span>
+        <span>{max / 2}</span>
+        <span>0</span>
+      </div>
+      <div className="linha-area">
+        <div className="linha-plot">
+          <svg className="linha-v2" viewBox="0 0 400 96" preserveAspectRatio="none" role="img" aria-label={rotulo}>
+            <path d="M0 0H400M0 48H400M0 96H400" className="grade" />
+            <motion.path d={caminhoLinha(b, max, 400, 96)} className="serie-b" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.6, duration: 1.4, ease: 'easeInOut' }} />
+            <motion.path d={caminhoLinha(a, max, 400, 96)} className="serie-a" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.5, duration: 1.4, ease: 'easeInOut' }} />
+          </svg>
+          {a[pico] > 0 && (
+            <motion.span className="ponto-pico" style={{ left: `${(px / 400) * 100}%`, top: `${(py / 96) * 100}%` }} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 1.8, ...MOLA }} aria-hidden="true" />
+          )}
+        </div>
+        <div className="eixo-x" aria-hidden="true">
+          <span>{DIAS_SERIE - 1} dias atrás</span>
+          <span>hoje</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Gráficos de baixo: cobertura (saldo e consumo de 90 dias), entregas às bases e retiradas no balcão nos últimos dias. */
 export function CartoesGraficos() {
-  const { cobertura } = useDados()
+  const { cobertura, despachos, retiradas } = useDados()
   const temCobertura = cobertura.length > 0
   const media = temCobertura ? cobertura.reduce((t, p) => t + p.dias, 0) / cobertura.length : 0
   const boas = temCobertura ? Math.round((cobertura.filter((p) => p.dias >= COBERTURA_BOA).length / cobertura.length) * 100) : 0
+  const entregas = entregasPorDia(despachos)
+  const enviado = entregas.enviado.reduce((t, v) => t + v, 0)
+  const recebido = entregas.recebido.reduce((t, v) => t + v, 0)
+  const atendido = enviado ? Math.min(100, Math.round((recebido / enviado) * 100)) : 0
+  const balcao = retiradasPorDia(retiradas)
+  const inicio = diasAtras(DIAS_SERIE - 1)
+  const recentes = retiradas.filter((r) => diaDe(r.data) >= inicio)
+  const comTermo = recentes.length ? Math.round((recentes.filter((r) => !retiradaPendente(r)).length / recentes.length) * 100) : 0
   return (
     <motion.div className="cartoes-graficos" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, ...MOLA }}>
-      <CartaoGrafico titulo="Cobertura de estoque das bases" valor={media} casas={0} unidade="dias em média" rotulo={`Bases com ${COBERTURA_BOA} dias ou mais`} pct={boas} tom={temCobertura && boas < 60 ? 'alerta' : 'ok'}>
+      <CartaoGrafico titulo="Cobertura de estoque das bases" valor={media} casas={0} unidade="dias em média" rotulo={`Bases com ${COBERTURA_BOA}+ dias`} pct={boas} tom={temCobertura && boas < 60 ? 'alerta' : 'ok'}>
         <div className="legenda-grafico" aria-label="Legenda da cobertura">
           <span>
             <i className="critica" /> Crítica: menos de {COBERTURA_CRITICA} dias
@@ -575,6 +633,36 @@ export function CartoesGraficos() {
           </span>
         </div>
         {temCobertura ? <GraficoCobertura cobertura={cobertura} /> : <p className="vazio-v2">A cobertura aparece depois do inventário das bases e das primeiras saídas.</p>}
+      </CartaoGrafico>
+      <CartaoGrafico titulo="Entregas às bases" valor={recebido} unidade={`itens recebidos em ${DIAS_SERIE} dias`} rotulo="Recebido do que saiu" pct={atendido} tom="ok">
+        <div className="legenda-grafico" aria-label="Legenda das entregas">
+          <span>
+            <i className="boa" /> Recebido nas bases
+          </span>
+          <span>
+            <i className="enviado" /> Saiu do 211
+          </span>
+        </div>
+        {enviado || recebido ? (
+          <GraficoLinhas a={entregas.recebido} b={entregas.enviado} rotulo={`Itens enviados e recebidos por dia nos últimos ${DIAS_SERIE} dias`} />
+        ) : (
+          <p className="vazio-v2">Nenhuma entrega às bases nos últimos {DIAS_SERIE} dias.</p>
+        )}
+      </CartaoGrafico>
+      <CartaoGrafico titulo="Retiradas no balcão" valor={recentes.length} unidade={`retiradas em ${DIAS_SERIE} dias`} rotulo="Com termo assinado" pct={comTermo} tom={recentes.length && comTermo < 80 ? 'alerta' : 'ok'}>
+        <div className="legenda-grafico" aria-label="Legenda das retiradas">
+          <span>
+            <i className="boa" /> No 211 Geral
+          </span>
+          <span>
+            <i className="enviado" /> Nas bases
+          </span>
+        </div>
+        {recentes.length ? (
+          <GraficoLinhas a={balcao.no211} b={balcao.nasBases} rotulo={`Retiradas de equipe por dia nos últimos ${DIAS_SERIE} dias, no 211 e nas bases`} />
+        ) : (
+          <p className="vazio-v2">Nenhuma retirada de equipe nos últimos {DIAS_SERIE} dias.</p>
+        )}
       </CartaoGrafico>
     </motion.div>
   )
@@ -825,6 +913,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
   const { estoques, grupos, divergencias, colaboradores, reservas, reservasArquivadas, contagens, poderes } = useDados()
   switch (conteudo.tipo) {
     case 'local': {
+      if (!poderes.locais.includes(conteudo.codigo)) return <p className="vazio-v2">Você não tem acesso ao estoque de {nomeLocal(conteudo.codigo)}. Cada cargo consulta só os locais dele.</p>
       const linhas = estoques[conteudo.codigo] ?? []
       const abaixo = linhas.filter((l) => nivelDoItem(l) === 'abaixo').length
       const proximo = linhas.filter((l) => nivelDoItem(l) === 'proximo').length
@@ -852,7 +941,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
               <span className="sec">despachos a caminho</span>
             </div>
           </div>
-          <BotaoContagem codigo={conteudo.codigo} contagem={contagens.find((c) => c.local === conteudo.codigo)} pode={poderes.gestao || poderes.bases.includes(conteudo.codigo as CodigoBase)} onAmpliar={onAmpliar} />
+          <BotaoContagem codigo={conteudo.codigo} contagem={contagens.find((c) => c.local === conteudo.codigo)} pode={poderes.gestao} onAmpliar={onAmpliar} />
           <button type="button" className="linha-simples" onClick={() => onAmpliar({ tipo: 'inventarios', codigo: conteudo.codigo })}>
             <Icone nome="relogio" />
             <span className="corta">Histórico de inventários</span>
@@ -885,35 +974,47 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
     }
     case 'estoque': {
       let indice = 0
+      const ve = (c: CodigoLocal) => poderes.locais.includes(c)
       return (
         <>
-          <button type="button" className="botao-v2 claro baixo" onClick={() => onAmpliar({ tipo: 'estoqueLocais' })}>
-            <span className="botao-v2-texto">
-              <Icone nome="caixa" /> Todos os locais lado a lado
-            </span>
-          </button>
-          <section className="grupo-lista">
-            <h3>211 Geral</h3>
-            <div className="lista-simples">
-              <LinhaLocal codigo="211" nome="Estoque central" indice={indice++} voltar={conteudo} onAbrir={onAbrir} />
-            </div>
-          </section>
-          {grupos.map((g) => (
-            <section key={g.id} className="grupo-lista">
-              <h3>{g.rotulo}</h3>
-              <div className="lista-simples">
-                {g.bases.map((c) => (
-                  <LinhaLocal key={c} codigo={c} nome={nomeLocal(c)} indice={indice++} voltar={conteudo} onAbrir={onAbrir} />
-                ))}
-              </div>
-            </section>
-          ))}
+          <p className="nota-v2">{poderes.gestao ? 'A contagem de inventário é da gestão do almoxarifado.' : 'Só consulta: a contagem de inventário é da gestão do almoxarifado.'}</p>
+          {ve('211') && (
+            <>
+              <button type="button" className="botao-v2 claro baixo" onClick={() => onAmpliar({ tipo: 'estoqueLocais' })}>
+                <span className="botao-v2-texto">
+                  <Icone nome="caixa" /> Todos os locais lado a lado
+                </span>
+              </button>
+              <section className="grupo-lista">
+                <h3>211 Geral</h3>
+                <div className="lista-simples">
+                  <LinhaLocal codigo="211" nome="Estoque central" indice={indice++} voltar={conteudo} onAbrir={onAbrir} />
+                </div>
+              </section>
+            </>
+          )}
+          {grupos.map((g) => {
+            const bases = g.bases.filter(ve)
+            if (!bases.length) return null
+            return (
+              <section key={g.id} className="grupo-lista">
+                <h3>{g.rotulo}</h3>
+                <div className="lista-simples">
+                  {bases.map((c) => (
+                    <LinhaLocal key={c} codigo={c} nome={nomeLocal(c)} indice={indice++} voltar={conteudo} onAbrir={onAbrir} />
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+          {poderes.locais.length === 0 && <p className="vazio-v2">Nenhum estoque liberado para você. Peça à gestão do almoxarifado.</p>}
         </>
       )
     }
     case 'despachos':
       return (
         <>
+          {(poderes.opera211 || poderes.gestao) && <ExportarTraceOne />}
           <section className="grupo-lista">
             <h3>Para bases</h3>
             <div className="lista-simples">
@@ -1021,14 +1122,16 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
               )
             })}
           </div>
-          {poderes.veReservas && <ArquivarReserva r={r} />}
+          {poderes.importaReservas ? <ArquivarReserva r={r} /> : <p className="nota-v2">Só consulta: arquivar e reativar reserva é da gestão do almoxarifado.</p>}
           {r.id && <HistoricoDocumento id={r.id} />}
         </>
       )
     }
     case 'divergencias':
+      if (!poderes.veDivergencias) return <p className="vazio-v2">Divergências ficam com o operador do 211 e a gestão do almoxarifado.</p>
       return (
         <div className="lista-simples">
+          {!poderes.gestao && <p className="nota-v2">Só consulta: o tratamento é da gestão do almoxarifado.</p>}
           {divergencias.length === 0 && <p className="vazio-v2">Nenhuma divergência aberta.</p>}
           {divergencias.map((d) => (
             <div key={d.id} className="linha-cartao">
@@ -1044,7 +1147,7 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
         </div>
       )
     case 'solicitacoes':
-      return <GavetaSolicitacoes solicitacoes={solicitacoes} onAmpliar={onAmpliar} podeCriar={poderes.bases.length > 0} />
+      return <GavetaSolicitacoes solicitacoes={solicitacoes} onAmpliar={onAmpliar} podeCriar={poderes.bases.length > 0} soAprovadas={poderes.opera211 && !poderes.aprova} />
     case 'equipes':
       return <GavetaEquipes equipes={equipes} onAmpliar={onAmpliar} colaboradores={colaboradores} />
     case 'separacao':
@@ -1066,7 +1169,7 @@ function BotaoContagem({ codigo, contagem, pode, onAmpliar }: { codigo: CodigoLo
 }
 
 /** Fila de solicitações marcada pelo que o estoque de hoje consegue atender. */
-function GavetaSolicitacoes({ solicitacoes, onAmpliar, podeCriar }: { solicitacoes: Solicitacao[]; onAmpliar: (j: ConteudoJanela) => void; podeCriar: boolean }) {
+function GavetaSolicitacoes({ solicitacoes, onAmpliar, podeCriar, soAprovadas }: { solicitacoes: Solicitacao[]; onAmpliar: (j: ConteudoJanela) => void; podeCriar: boolean; soAprovadas: boolean }) {
   const [filtro, setFiltro] = useState<'todas' | Capacidade>('todas')
   const conta = (c: Capacidade) => solicitacoes.filter((s) => capacidade(s) === c).length
   const lista = filtro === 'todas' ? solicitacoes : solicitacoes.filter((s) => capacidade(s) === filtro)
@@ -1090,7 +1193,11 @@ function GavetaSolicitacoes({ solicitacoes, onAmpliar, podeCriar }: { solicitaco
           </button>
         ))}
       </div>
-      <p className="nota-v2">Pelo disponível no 211 agora: completo atende todos os itens, parcial atende parte, sem estoque não atende nenhum.</p>
+      <p className="nota-v2">
+        {soAprovadas
+          ? 'Aprovadas pela gestão do almoxarifado, com a quantidade a despachar. Faltou material? Abra e devolva para a gestão.'
+          : 'Pelo disponível no 211 agora: completo atende todos os itens, parcial atende parte, sem estoque não atende nenhum.'}
+      </p>
       <div className="lista-simples">
         {lista.map((s) => {
           const cap = capacidade(s)
@@ -1100,7 +1207,13 @@ function GavetaSolicitacoes({ solicitacoes, onAmpliar, podeCriar }: { solicitaco
                 <span>
                   {nomeLocal(s.base)} · <span className="mono sec">{s.numero}</span>
                 </span>
-                {s.situacao === 'aprovada' ? <span className="selo ok">Separada</span> : <span className={`selo ${SELO_CAPACIDADE[cap]}`}>{TEXTO_CAPACIDADE[cap]}</span>}
+                {s.situacao === 'aprovada' ? (
+                  <span className="selo ok">{soAprovadas ? 'Separar e despachar' : 'Separada'}</span>
+                ) : s.devolucao ? (
+                  <span className="selo alerta">Devolvida pelo 211</span>
+                ) : (
+                  <span className={`selo ${SELO_CAPACIDADE[cap]}`}>{TEXTO_CAPACIDADE[cap]}</span>
+                )}
               </div>
               <span className="estado">
                 <span className={`ponto ${TOM_SITUACAO[s.situacao]}`} />
@@ -1110,7 +1223,7 @@ function GavetaSolicitacoes({ solicitacoes, onAmpliar, podeCriar }: { solicitaco
             </button>
           )
         })}
-        {lista.length === 0 && <p className="vazio-v2">Nenhuma solicitação nesse filtro.</p>}
+        {lista.length === 0 && <p className="vazio-v2">{soAprovadas && !solicitacoes.length ? 'Nenhuma solicitação aprovada pela gestão esperando despacho.' : 'Nenhuma solicitação nesse filtro.'}</p>}
       </div>
       <button type="button" className="botao-v2 claro" onClick={() => onAmpliar({ tipo: 'historico' })}>
         <span className="botao-v2-texto">
@@ -1131,7 +1244,7 @@ function GavetaEquipes({ equipes, onAmpliar, colaboradores }: { equipes: Equipe[
   const lista = equipes.filter((e) => !termo || `${e.codigo} ${e.tipo} ${e.supervisor} ${e.placa} ${e.origem ?? ''} ${e.origem ? nomeLocal(e.origem) : ''} ${e.integrantes.map((m) => `${m} ${nome(m)}`).join(' ')}`.toLowerCase().includes(termo))
   return (
     <>
-      <p className="nota-v2">Todas as equipes retiram no 211 Geral. Nas bases, só nas liberadas. Equipe não consulta estoque.</p>
+      <p className="nota-v2">Todas as equipes retiram no 211 Geral. Nas bases, só nas liberadas. A equipe consulta só o estoque das bases liberadas para ela (o 211 Geral não).</p>
       <div className="dupla-botoes">
         <label className="busca-v2">
           <Icone nome="busca" />
@@ -1296,6 +1409,71 @@ function ArquivarReserva({ r }: { r: Reserva }) {
       {erro && (
         <p className="erro-v2" role="alert">
           {erro}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** Planilha dos medidores que saíram, no formato que o TraceOne importa (adicionar, reatribuir, devolver). */
+function ExportarTraceOne() {
+  const { seriaisTraceOne } = useDados()
+  const [aberto, setAberto] = useState(false)
+  const [de, setDe] = useState(() => diasAtras(30))
+  const [ate, setAte] = useState(() => diasAtras(0))
+  const [aviso, setAviso] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null)
+  const [gerando, setGerando] = useState(false)
+  async function gerar() {
+    if (!de || !ate || de > ate) return setAviso({ tom: 'erro', texto: 'Escolha o período: a data inicial não pode passar da final.' })
+    setGerando(true)
+    setAviso(null)
+    try {
+      const lista = await seriaisTraceOne(de, ate)
+      if (!lista.length) return setAviso({ tom: 'erro', texto: 'Nenhum medidor com serial saiu nesse período.' })
+      baixarPlanilha(nomeArquivoTraceOne(de, ate), linhasTraceOne(lista))
+      const falta = semMatricula(lista).length
+      setAviso({
+        tom: falta ? 'erro' : 'ok',
+        texto: `${lista.length} ${lista.length === 1 ? 'serial' : 'seriais'} na planilha.${falta ? ` ${falta} sem matrícula de quem recebeu: complete antes de importar no TraceOne.` : ''}`,
+      })
+    } catch (e) {
+      setAviso({ tom: 'erro', texto: mensagemErro(e) })
+    } finally {
+      setGerando(false)
+    }
+  }
+  if (!aberto)
+    return (
+      <button type="button" className="botao-v2 claro baixo" onClick={() => setAberto(true)}>
+        <span className="botao-v2-texto">
+          <Icone nome="documento" /> Planilha de medidores para o TraceOne
+        </span>
+      </button>
+    )
+  return (
+    <section className="secao-janela" aria-label="Planilha de medidores para o TraceOne">
+      <p className="nota-v2">Uma linha por serial: Material (SAP), N° de série, matrícula de quem recebeu e data de atribuição. Retiradas e despachos do período.</p>
+      <div className="dupla-botoes">
+        <label className="campo-bloco">
+          <span>De</span>
+          <input className="campo-texto" type="date" value={de} onChange={(e) => setDe(e.target.value)} />
+        </label>
+        <label className="campo-bloco">
+          <span>Até</span>
+          <input className="campo-texto" type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
+        </label>
+      </div>
+      <div className="dupla-botoes">
+        <button type="button" className="botao-v2 baixo" onClick={() => void gerar()} disabled={gerando}>
+          {gerando ? 'Gerando…' : 'Baixar planilha'}
+        </button>
+        <button type="button" className="botao-v2 claro baixo" onClick={() => setAberto(false)}>
+          Fechar
+        </button>
+      </div>
+      {aviso && (
+        <p className={aviso.tom === 'erro' ? 'erro-v2' : 'ok-v2'} role="status">
+          {aviso.texto}
         </p>
       )}
     </section>

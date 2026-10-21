@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useDragControls, useMotionValue } from 'motion
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { mensagemErro } from '../lib/erros'
-import { useDados, type Analise, type NovaRetirada, type NovoDespacho, type Portador } from './DadosArmazem'
+import { useDados, type Analise, type NovaRetirada, type NovoDespacho, type Portador, type SeriaisDoItem } from './DadosArmazem'
 import { decisaoDe } from './dados'
 import {
   aCaminho,
@@ -18,6 +18,8 @@ import {
   nivelDoLocal,
   nomeLocal,
   basesPadrao,
+  contaDoCarro,
+  diasAtras,
   docDaRetirada,
   docDoDespacho,
   colaborador,
@@ -39,6 +41,7 @@ import {
   type CodigoLocal,
   type Decisao,
   type Despacho,
+  type ItemRetirada,
   type LinhaEstoque,
   type MaterialDoLocal,
   type Nivel,
@@ -259,14 +262,19 @@ function Seriais({ seriais }: { seriais?: string[] }) {
 const despachoDe = (s: Solicitacao, despachos: Despacho[]): Despacho | undefined => (s.despacho ? despachos.find((d) => d.numero === s.despacho) : undefined)
 
 function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Acoes & { s: Solicitacao }) {
-  const { estoques, motivos: todosMotivos, poderes, aprovarSolicitacao, cancelarSolicitacao } = useDados()
+  const { estoques, motivos: todosMotivos, poderes, serializados, aprovarSolicitacao, cancelarSolicitacao, devolverSolicitacao } = useDados()
   const motivosReducao = todosMotivos.filter((m) => m.uso === 'reducao')
   const motivosCancelamento = todosMotivos.filter((m) => m.uso === 'cancelamento')
   const despacho = despachoDe(s, despachos)
   const gerado = !naFila(s) && despacho ? despacho : undefined
-  // Quem não aprova (a base) acompanha a solicitação sem editar.
-  const somenteLeitura = !naFila(s) || !poderes.opera211
+  // A gestão aprova e define as quantidades; o operador do 211 despacha exatamente o aprovado ou devolve. A base só acompanha.
+  const aprovando = s.situacao === 'aguardando' && poderes.aprova
+  const despachando = s.situacao === 'aprovada' && poderes.opera211
+  const somenteLeitura = !aprovando
+  const temSerializado = s.itens.some((i) => i.aprovado > 0 && serializados.has(i.codigo))
   const [veiculo, setVeiculo] = useState('')
+  const [devolvendo, setDevolvendo] = useState(false)
+  const [motivoDevolucao, setMotivoDevolucao] = useState('')
   const [cancelando, setCancelando] = useState(false)
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
   const [textoCancelamento, setTextoCancelamento] = useState('')
@@ -326,6 +334,20 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
     }
   }
 
+  async function devolver() {
+    if (!motivoDevolucao.trim()) return setErro('Escreva o que faltou, para a gestão reaprovar. Ex.: só 2 medidores no 211.')
+    setGravando(true)
+    setErro(null)
+    try {
+      await devolverSolicitacao(s, motivoDevolucao.trim())
+      onFechar()
+    } catch (e) {
+      setErro(mensagemErro(e))
+    } finally {
+      setGravando(false)
+    }
+  }
+
   async function cancelar() {
     if (!motivoCancelamento) return setErro('Escolha o motivo do cancelamento.')
     const exige = motivosCancelamento.find((m) => m.descricao === motivoCancelamento)?.exigeTexto ?? !motivosCancelamento.length
@@ -356,13 +378,18 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
         selo={
           <>
             <span className={`selo ${gerado ? 'neutro' : TOM_SITUACAO[s.situacao]}`}>{gerado ? 'Despachada' : ROTULO_SITUACAO[s.situacao]}</span>
-            {!somenteLeitura && <span className={`selo ${SELO_CAPACIDADE[cap]}`}>{TEXTO_CAPACIDADE[cap]}</span>}
+            {aprovando && <span className={`selo ${SELO_CAPACIDADE[cap]}`}>{TEXTO_CAPACIDADE[cap]}</span>}
           </>
         }
         onFechar={onFechar}
       />
       <div className="janela-corpo duas-colunas">
         <div className="janela-principal">
+          {s.devolucao && (
+            <p className="erro-v2" role="status">
+              Devolvida pelo 211 em {s.devolucao.em} por {s.devolucao.por}: {s.devolucao.motivo}. {poderes.aprova ? 'Reaprove com o disponível de hoje.' : 'Aguardando a gestão reaprovar.'}
+            </p>
+          )}
           <div className="tabela-detalhe analise" role="table" aria-label="Materiais da solicitação">
             <div className="linha-detalhe cab" role="row">
               <span role="columnheader">Material</span>
@@ -370,7 +397,7 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
               <span role="columnheader" className="num">Disp. no 211</span>
               <span role="columnheader" className="num">Saldo na base</span>
               <span role="columnheader" className="num">Consumo 90 d</span>
-              <span role="columnheader">Aprovar</span>
+              <span role="columnheader">{aprovando ? 'Aprovar' : 'Aprovado'}</span>
               <span role="columnheader">Situação</span>
               <span role="columnheader">Motivo e observação</span>
             </div>
@@ -465,13 +492,13 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
           </div>
           <p className="nota-v2">
             {s.situacao === 'aprovada'
-              ? 'Solicitação aprovada: o material está separado para a base até o despacho. Sai no máximo o aprovado.'
+              ? 'Aprovada pela gestão: o material está separado para a base e o despacho leva exatamente o aprovado. Faltou material? Devolva para a gestão.'
               : 'Disponível no 211 = físico menos o que está separado para outras bases. Aprove no máximo o disponível.'}
           </p>
           {s.observacao && <p className="nota-v2">Observação da base: {s.observacao}</p>}
-          {!somenteLeitura && (
+          {despachando && (
             <label className="campo-bloco">
-              <span>Observação geral da análise</span>
+              <span>Observação do despacho</span>
               <textarea rows={2} value={obsGeral} onChange={(e) => setObsGeral(e.target.value)} placeholder="Ex.: combinar entrega com o supervisor, material chega na quinta" />
             </label>
           )}
@@ -515,26 +542,49 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
               {nomeLocal(s.base)} ({s.base})
             </b>
           </div>
-          {!somenteLeitura && (
+          {despachando && (
             <label className="campo-bloco">
               <span>Veículo do despacho (placa)</span>
               <input className="campo-texto" value={veiculo} onChange={(e) => setVeiculo(e.target.value)} placeholder="Ex.: QXP4E21" />
             </label>
           )}
           <MensagemErro erro={erro} />
-          {!somenteLeitura && (
+          {aprovando && (
             <>
-              {s.situacao === 'aguardando' && (
-                <>
-                  <motion.button type="button" className="botao-v2 claro" onClick={() => void gerar('separar')} whileTap={{ scale: 0.97 }} disabled={gravando}>
-                    Aprovar e separar
-                  </motion.button>
-                  <p className="nota-v2">Aprovar e separar reserva o material para esta base (sai do disponível das outras) e manda para a lista de Separação do 211. O despacho é gerado depois, quando o material estiver na caminhonete.</p>
-                </>
-              )}
-              <motion.button type="button" className="botao-v2" onClick={() => void gerar('despachar')} whileTap={{ scale: 0.97 }} disabled={gravando}>
-                {gravando ? 'Gravando…' : s.situacao === 'aprovada' ? 'Gerar despacho' : 'Aprovar e gerar despacho'}
+              <motion.button type="button" className="botao-v2" onClick={() => void gerar('separar')} whileTap={{ scale: 0.97 }} disabled={gravando}>
+                {gravando ? 'Gravando…' : 'Aprovar'}
               </motion.button>
+              <p className="nota-v2">Aprovar reserva o material para esta base (sai do disponível das outras) e manda para a Separação do 211. O operador do 211 separa e despacha exatamente o aprovado.</p>
+            </>
+          )}
+          {despachando && (
+            <>
+              <motion.button type="button" className="botao-v2" onClick={() => void gerar('despachar')} whileTap={{ scale: 0.97 }} disabled={gravando}>
+                {gravando ? 'Gravando…' : 'Gerar despacho'}
+              </motion.button>
+              {temSerializado && <p className="nota-v2">Tem medidor: depois de gerar, registre os seriais na janela do despacho.</p>}
+              {devolvendo ? (
+                <div className="pilha">
+                  <input
+                    className="campo-texto"
+                    value={motivoDevolucao}
+                    onChange={(e) => setMotivoDevolucao(e.target.value)}
+                    placeholder="O que faltou? Ex.: só 2 medidores no 211"
+                    aria-label="Motivo da devolução para a gestão"
+                  />
+                  <button type="button" className="botao-v2 claro" onClick={() => void devolver()} disabled={gravando}>
+                    Confirmar devolução para a gestão
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="link-concluidas" onClick={() => setDevolvendo(true)}>
+                  Faltou material: devolver para a gestão
+                </button>
+              )}
+            </>
+          )}
+          {naFila(s) && poderes.aprova && (
+            <>
               {cancelando ? (
                 <div className="pilha">
                   {motivosCancelamento.length > 0 && (
@@ -563,7 +613,9 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
               )}
             </>
           )}
-          {naFila(s) && !poderes.opera211 && <p className="nota-v2">{s.situacao === 'aprovada' ? 'Aprovada e separada no 211, aguardando o despacho.' : 'Aguardando a aprovação do 211.'}</p>}
+          {naFila(s) && !aprovando && !despachando && (
+            <p className="nota-v2">{s.situacao === 'aprovada' ? 'Aprovada pela gestão do almoxarifado, aguardando o despacho do 211.' : 'Aguardando a aprovação da gestão do almoxarifado.'}</p>
+          )}
           {gerado && (
             <motion.div className="botao-v2 confirmado estatico" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={MOLA}>
               <span className="botao-v2-texto">
@@ -596,7 +648,7 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
 // Despacho para base: o que leva, por quem, para onde, quem recebeu
 
 function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho }) {
-  const { solicitacoes } = useDados()
+  const { solicitacoes, poderes } = useDados()
   const solicitacao = solicitacoes.find((s) => s.numero === d.solicitacao)
   const etapas: { titulo: string; texto: string; estado: 'feito' | 'atual' | 'pendente' | 'alerta' }[] = d.portador
     ? [
@@ -668,6 +720,7 @@ function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho 
             )
           })}
         </div>
+        <SeriaisDoDocumento tipo="remessa" id={d.id} itens={d.itens} pode={poderes.opera211} />
         <CampoGuiaAssinada doc={docDoDespacho(d)} bloco />
         <FotosDespacho d={d} />
         <HistoricoDocumento id={d.id} />
@@ -699,7 +752,7 @@ function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho 
 // Retirada no balcão
 
 function JanelaRetirada({ r, equipes, retiradas, onGuia, onAbrir, onFechar }: Acoes & { r: Retirada }) {
-  const { colaboradores } = useDados()
+  const { colaboradores, poderes } = useDados()
   const daMesmaMatricula = retiradasDaMatricula(retiradas, r.retiradoPor).length
   const pessoa = colaborador(r.retiradoPor, colaboradores)
   const equipe = equipes.find((e) => e.id === r.equipe)
@@ -751,6 +804,7 @@ function JanelaRetirada({ r, equipes, retiradas, onGuia, onAbrir, onFechar }: Ac
           ))}
         </div>
         {r.observacao && <p className="nota-v2">Observação: {r.observacao}</p>}
+        <SeriaisDoDocumento tipo="saida" id={r.id} itens={r.itens} pode={r.local === '211' ? poderes.opera211 : poderes.bases.includes(r.local as CodigoBase)} />
         <CampoGuiaAssinada doc={docDaRetirada(r)} bloco />
         <HistoricoDocumento id={r.id} />
         <div className="janela-acoes">
@@ -1301,19 +1355,23 @@ function OrigemDaEquipe({ equipe }: { equipe: Equipe }) {
 }
 
 function JanelaResumoEquipe({ id, equipes, retiradas, onAbrir, onFechar }: Acoes & { id: string }) {
-  const { colaboradores, poderes, kit } = useDados()
+  const { colaboradores, poderes, kit, aplicados } = useDados()
   const navegar = useNavigate()
   const [filtro, setFiltro] = useState<'todos' | NivelItem>('todos')
+  const [lancando, setLancando] = useState(false)
   const e = equipes.find((x) => x.id === id)
   if (!e) return <Cab icone="pessoa" titulo="Equipe não encontrada" subtitulo="Ela pode ter sido removida. Feche e abra pelo menu Equipes." onFechar={onFechar} />
-  const carro = estoqueDoCarro(e.id, retiradas)
+  const carro = estoqueDoCarro(e.id, retiradas, aplicados)
+  const contaCarro = contaDoCarro(e.id, retiradas, aplicados)
+  const aplicadosDela = aplicados.filter((a) => a.equipe === e.id)
+  const podeLancar = poderes.gestao || poderes.bases.some((b) => e.bases.includes(b))
   const seriais = new Map(carro.map((i) => [i.codigo, i.seriais]))
   const recentes = retiradas.filter((r) => r.equipe === e.id).sort((a, b) => dataOrdenavel(b.data).localeCompare(dataOrdenavel(a.data)))
   const colegas = e.origem ? equipesDaOrigem(e.origem, equipes).length - 1 : 0
   const textoOrigem = !e.origem ? 'sem base de origem' : `base de origem ${e.origem === '211' ? '211 Geral' : `${e.origem} · ${nomeLocal(e.origem)}`}`
   // Mesma regra do estoque das bases: amarelo até 20% acima do mínimo, vermelho abaixo.
-  const linhas = estoqueDaEquipe(e, retiradas, kit)
-  const nivel = nivelDaEquipe(e, retiradas, kit)
+  const linhas = estoqueDaEquipe(e, retiradas, kit, aplicados)
+  const nivel = nivelDaEquipe(e, retiradas, kit, aplicados)
   const temKit = linhas.some((l) => l.minimo > 0)
   const conta = (n: NivelItem) => linhas.filter((l) => l.minimo > 0 && nivelDoItem(l) === n).length
   const peso = (l: LinhaEstoque) => (l.minimo > 0 ? { abaixo: 0, proximo: 1, ok: 2 }[nivelDoItem(l)] : 3)
@@ -1353,7 +1411,7 @@ function JanelaResumoEquipe({ id, equipes, retiradas, onAbrir, onFechar }: Acoes
           </div>
           <section className="secao-janela" aria-label="Estoque do carro">
             <h3>
-              Estoque do carro <span className="sec">· soma do que a equipe retirou nos últimos 90 dias{RECURSOS.kitMinimo ? `, comparada ao kit mínimo de ${e.tipo}` : ''}</span>
+              Estoque do carro <span className="sec">· retirado menos aplicado nos serviços, últimos 90 dias{RECURSOS.kitMinimo ? `, comparado ao kit mínimo de ${e.tipo}` : ''}</span>
             </h3>
             {temKit && (
               <div className="chips-v2" role="group" aria-label="Filtrar por situação">
@@ -1390,8 +1448,15 @@ function JanelaResumoEquipe({ id, equipes, retiradas, onAbrir, onFechar }: Acoes
                       <span>{l.material}</span>
                       <Seriais seriais={s} />
                     </span>
-                    <span role="cell" className={`num${l.minimo > 0 ? ` saldo nivel-${nv}` : ''}`}>
-                      <strong>{l.saldo.toLocaleString('pt-BR')}</strong> <span className="sec">{l.unidade}</span>
+                    <span role="cell" className={`num celula-material${l.minimo > 0 ? ` saldo nivel-${nv}` : ''}`}>
+                      <span>
+                        <strong>{l.saldo.toLocaleString('pt-BR')}</strong> <span className="sec">{l.unidade}</span>
+                      </span>
+                      {contaCarro.get(l.codigo)?.aplicado ? (
+                        <span className="sec peq">
+                          retirou {contaCarro.get(l.codigo)?.retirado.toLocaleString('pt-BR')} · aplicou {contaCarro.get(l.codigo)?.aplicado.toLocaleString('pt-BR')}
+                        </span>
+                      ) : null}
                     </span>
                     <span role="cell" className="num sec">
                       {l.minimo > 0 ? l.minimo.toLocaleString('pt-BR') : '—'}
@@ -1406,7 +1471,18 @@ function JanelaResumoEquipe({ id, equipes, retiradas, onAbrir, onFechar }: Acoes
               {linhas.length === 0 && <p className="vazio-v2">Nada no carro.</p>}
               {linhas.length > 0 && visiveis.length === 0 && <p className="vazio-v2">Nenhum material com esse filtro. Escolha outra situação.</p>}
             </div>
-            <p className="nota-v2">O que foi aplicado em campo ainda não é descontado.</p>
+            <p className="nota-v2">
+              O aplicado vem dos serviços executados no GDIS (automação) ou do lançamento à mão.{' '}
+              {aplicadosDela.length ? `Último serviço com aplicado: ${[...aplicadosDela].sort((a, b) => dataOrdenavel(b.data).localeCompare(dataOrdenavel(a.data)))[0].data}.` : 'Nenhum aplicado registrado para esta equipe nos últimos 90 dias.'}
+            </p>
+            {podeLancar && !lancando && carro.length > 0 && (
+              <button type="button" className="botao-v2 claro baixo largura-auto" onClick={() => setLancando(true)}>
+                <span className="botao-v2-texto">
+                  <Icone nome="mais" /> Lançar aplicado à mão
+                </span>
+              </button>
+            )}
+            {lancando && <LancarAplicado equipeId={e.id} carro={carro} onFechar={() => setLancando(false)} />}
           </section>
           <section className="secao-janela" aria-label="Retiradas recentes">
             <h3>Retiradas recentes</h3>
@@ -1490,16 +1566,59 @@ type LinhaNova = { codigo: string; qtd: number; seriais: string[] }
 /** Material com saldo no local, para montar a saída. */
 /** No 211 vale o disponível: o que está separado para as bases não sai em outra saída. */
 function useCatalogo(local: CodigoLocal): MaterialDoLocal[] {
-  const { estoques, disponivel211 } = useDados()
+  const { estoques, disponivel211, serializados } = useDados()
   return useMemo(() => {
     const linhas = estoques[local] ?? []
-    if (local !== '211') return materiaisDoLocal(linhas)
-    return materiaisDoLocal(linhas.map((l) => ({ ...l, saldo: Math.min(l.saldo, disponivel211.get(l.codigo) ?? l.saldo) })))
-  }, [estoques, local, disponivel211])
+    if (local !== '211') return materiaisDoLocal(linhas, serializados)
+    return materiaisDoLocal(
+      linhas.map((l) => ({ ...l, saldo: Math.min(l.saldo, disponivel211.get(l.codigo) ?? l.saldo) })),
+      serializados,
+    )
+  }, [estoques, local, disponivel211, serializados])
 }
 
-function EditorItens({ linhas, setLinhas, usados, local = '211' }: { linhas: LinhaNova[]; setLinhas: (f: (l: LinhaNova[]) => LinhaNova[]) => void; usados: Map<string, string>; local?: CodigoLocal }) {
+/** Serial como fica gravado: maiúsculo, sem espaço. */
+const limparSerial = (v: string) => v.replace(/\s+/g, '').toUpperCase()
+
+/** Campo do leitor (ou digitação) de serial de uma linha de medidor: Enter adiciona. */
+function CampoSerial({ material, onLer }: { material: string; onLer: (serial: string) => void }) {
+  const [valor, setValor] = useState('')
+  return (
+    <input
+      className="campo-texto campo-serial"
+      type="text"
+      value={valor}
+      placeholder="Bipe ou digite o serial e Enter"
+      aria-label={`Serial de ${material}`}
+      onChange={(e) => setValor(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        const serial = limparSerial(valor)
+        if (serial) onLer(serial)
+        setValor('')
+      }}
+    />
+  )
+}
+
+function EditorItens({
+  linhas,
+  setLinhas,
+  usados,
+  local = '211',
+  destino,
+}: {
+  linhas: LinhaNova[]
+  setLinhas: (f: (l: LinhaNova[]) => LinhaNova[]) => void
+  usados: Map<string, string>
+  local?: CodigoLocal
+  /** Base que vai receber: mostra o que ela já tem de cada material. */
+  destino?: CodigoBase
+}) {
   const catalogo = useCatalogo(local)
+  const { estoques } = useDados()
+  const naDestino = new Map((destino ? (estoques[destino] ?? []) : []).map((l) => [l.codigo, l]))
   const [busca, setBusca] = useState('')
   const [codigoLido, setCodigoLido] = useState('')
   const [aviso, setAviso] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null)
@@ -1507,6 +1626,16 @@ function EditorItens({ linhas, setLinhas, usados, local = '211' }: { linhas: Lin
   const termo = busca.trim().toLowerCase()
   const sugestoes = termo ? catalogo.filter((m) => `${m.material} ${m.codigo}`.toLowerCase().includes(termo)).slice(0, 6) : []
   const temSerializado = linhas.some((l) => catalogo.find((m) => m.codigo === l.codigo)?.serializado)
+
+  function lerSerial(codigo: string, serial: string) {
+    const atual = linhas.find((l) => l.codigo === codigo)?.seriais ?? []
+    if (atual.includes(serial)) return setAviso({ tom: 'erro', texto: `O serial ${serial} já está na lista.` })
+    const saldo = catalogo.find((m) => m.codigo === codigo)?.saldo ?? 0
+    if (atual.length + 1 > saldo) return setAviso({ tom: 'erro', texto: `O saldo do local é ${saldo}: não cabe mais um serial.` })
+    setLinhas((ls) => ls.map((l) => (l.codigo === codigo ? { ...l, seriais: [...l.seriais, serial], qtd: l.seriais.length + 1 } : l)))
+    const antes = usados.get(serial)
+    setAviso({ tom: 'ok', texto: antes ? `Serial ${serial} adicionado. Ele já saiu no ${antes}: confira se é o mesmo medidor.` : `Serial ${serial} adicionado.` })
+  }
 
   function adicionar(codigo: string) {
     setLinhas((ls) => (ls.some((l) => l.codigo === codigo) ? ls : [...ls, { codigo, qtd: 0, seriais: [] }]))
@@ -1594,12 +1723,18 @@ function EditorItens({ linhas, setLinhas, usados, local = '211' }: { linhas: Lin
         )}
       </AnimatePresence>
       {RECURSOS.seriais && !temSerializado && <p className="nota-v2">Medidor sai por serial: bipe a caixa (entram todos os seriais dela) ou um serial avulso. O leitor digita o código e confirma sozinho.</p>}
-      <div className="tabela-detalhe novo" role="table" aria-label="Materiais desta saída">
+      {temSerializado && <p className="nota-v2">Medidor sai por serial: bipe ou digite cada serial na linha dele. A quantidade é a dos seriais.</p>}
+      <div className={`tabela-detalhe novo${destino ? ' com-destino' : ''}`} role="table" aria-label="Materiais desta saída">
         <div className="linha-detalhe cab" role="row">
           <span role="columnheader">Material</span>
           <span role="columnheader" className="num">Saldo no local</span>
+          {destino && (
+            <span role="columnheader" className="num">
+              Na base {destino}
+            </span>
+          )}
           <span role="columnheader">Quantidade</span>
-          <span role="columnheader">{RECURSOS.seriais ? 'Caixas e seriais' : ''}</span>
+          <span role="columnheader">{RECURSOS.seriais || temSerializado ? 'Seriais' : ''}</span>
           <span role="columnheader" />
         </div>
         {linhas.map((l) => {
@@ -1615,6 +1750,14 @@ function EditorItens({ linhas, setLinhas, usados, local = '211' }: { linhas: Lin
               <span role="cell" className="num sec">
                 {m.saldo.toLocaleString('pt-BR')} {m.unidade}
               </span>
+              {destino && (
+                <span role="cell" className="num celula-material">
+                  <span>
+                    {(naDestino.get(l.codigo)?.saldo ?? 0).toLocaleString('pt-BR')} <span className="sec">{m.unidade}</span>
+                  </span>
+                  {(naDestino.get(l.codigo)?.minimo ?? 0) > 0 && <span className="sec peq">mín. {naDestino.get(l.codigo)?.minimo.toLocaleString('pt-BR')}</span>}
+                </span>
+              )}
               <span role="cell" className="celula-qtd">
                 {m.serializado ? (
                   <strong>
@@ -1636,7 +1779,7 @@ function EditorItens({ linhas, setLinhas, usados, local = '211' }: { linhas: Lin
                 )}
               </span>
               <span role="cell" className="celula-material">
-                <span className="sec">{emCaixas(l.seriais) ?? (m.serializado ? 'Bipe uma caixa' : '')}</span>
+                {m.serializado ? <CampoSerial material={m.material} onLer={(x) => lerSerial(l.codigo, x)} /> : <span className="sec">{emCaixas(l.seriais) ?? ''}</span>}
                 {l.seriais.length > 0 && (
                   <span className="seriais-chips">
                     {l.seriais.slice(0, 4).map((x) => (
@@ -1671,6 +1814,8 @@ function EditorItens({ linhas, setLinhas, usados, local = '211' }: { linhas: Lin
 
 function validarItens(linhas: LinhaNova[], catalogo: MaterialDoLocal[], local: CodigoLocal): string | null {
   if (!linhas.length) return 'Nenhum material na lista. Adicione ao menos um.'
+  const semSerial = linhas.find((l) => l.qtd <= 0 && catalogo.find((m) => m.codigo === l.codigo)?.serializado)
+  if (semSerial) return `Bipe ou digite os seriais de ${catalogo.find((m) => m.codigo === semSerial.codigo)?.material}. A quantidade de medidor é a dos seriais.`
   const zerado = linhas.find((l) => l.qtd <= 0)
   if (zerado) return `Quantidade zerada em ${catalogo.find((m) => m.codigo === zerado.codigo)?.material}. Informe a quantidade ou tire o material.`
   const acima = linhas.find((l) => l.qtd > (catalogo.find((m) => m.codigo === l.codigo)?.saldo ?? 0))
@@ -1827,7 +1972,7 @@ function JanelaNovoDespacho({ baseInicial, solicitacaoInicial, despachos, retira
             )}
           </div>
           {solicitacaoId && <p className="nota-v2">Itens preenchidos com o aprovado na solicitação. Ajuste se precisar.</p>}
-          <EditorItens linhas={linhas} setLinhas={setLinhas} usados={usados} />
+          <EditorItens linhas={linhas} setLinhas={setLinhas} usados={usados} destino={base || undefined} />
         </div>
         <aside className="janela-lateral">
           <div className="cartao-resumo">
@@ -1953,6 +2098,7 @@ function JanelaNovaRetirada({ despachos, retiradas, equipes, responsavel, onCria
             </label>
           </div>
           <IdentidadeRetirada digitos={digitos} pessoa={pessoa} equipe={equipe} local={local} liberado={liberado} onAbrir={onAbrir} aqui={aqui} />
+          {equipe && <CarroNoBalcao equipe={equipe} retiradas={retiradas} pedidos={linhas.map((l) => l.codigo)} onAbrir={() => onAbrir({ tipo: 'resumoEquipe', id: equipe.id, voltar: aqui })} />}
           <EditorItens linhas={linhas} setLinhas={setLinhas} usados={usados} local={local} />
           <label className="campo-bloco">
             <span>Observação (opcional)</span>
@@ -2348,5 +2494,183 @@ function JanelaEquipe({ id, liberar, matricula, equipes, onSalvarEquipe, onFecha
         </aside>
       </div>
     </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Balcão: o que a equipe da matrícula já tem no carro, para conferir antes de entregar
+
+function CarroNoBalcao({ equipe, retiradas, pedidos, onAbrir }: { equipe: Equipe; retiradas: Retirada[]; pedidos: string[]; onAbrir: () => void }) {
+  const { aplicados, kit } = useDados()
+  const linhas = estoqueDaEquipe(equipe, retiradas, kit, aplicados).filter((l) => l.saldo > 0 || l.minimo > 0)
+  const ordem = (l: LinhaEstoque) => (pedidos.includes(l.codigo) ? 0 : l.minimo > 0 && nivelDoItem(l) !== 'ok' ? 1 : 2)
+  const visiveis = [...linhas].sort((a, b) => ordem(a) - ordem(b) || a.material.localeCompare(b.material, 'pt-BR'))
+  return (
+    <section className="secao-janela carro-balcao" aria-label={`Estoque do carro da equipe ${equipe.codigo}`}>
+      <h3>
+        Estoque do carro {equipe.codigo}
+        {equipe.placa ? <span className="sec mono"> · {equipe.placa}</span> : null} <span className="sec">· retirado menos aplicado</span>
+      </h3>
+      {visiveis.length === 0 ? (
+        <p className="vazio-v2">Nada no carro desta equipe nos últimos 90 dias.</p>
+      ) : (
+        <ul className="lista-separar">
+          {visiveis.slice(0, 8).map((l) => {
+            const nv = nivelDoItem(l)
+            return (
+              <li key={l.codigo} className={pedidos.includes(l.codigo) ? 'destaque' : undefined}>
+                <span className="corta">{l.material}</span>
+                <strong className={`num${l.minimo > 0 ? ` saldo nivel-${nv}` : ''}`}>
+                  {l.saldo.toLocaleString('pt-BR')} <span className="sec">{l.unidade}</span>
+                  {l.minimo > 0 && <span className="sec peq"> / mín. {l.minimo.toLocaleString('pt-BR')}</span>}
+                </strong>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <button type="button" className="link-concluidas" onClick={onAbrir}>
+        {visiveis.length > 8 ? `Ver os ${visiveis.length} materiais do carro` : 'Abrir a equipe'}
+      </button>
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Aplicado à mão: o que a equipe gastou nos serviços enquanto a automação do GDIS não traz
+
+function LancarAplicado({ equipeId, carro, onFechar }: { equipeId: string; carro: ItemRetirada[]; onFechar: () => void }) {
+  const { lancarAplicado } = useDados()
+  const [qtds, setQtds] = useState<Record<string, number>>({})
+  const [data, setData] = useState(() => diasAtras(0))
+  const [obs, setObs] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const [gravando, setGravando] = useState(false)
+  async function gravar() {
+    const itens = carro.filter((i) => (qtds[i.codigo] ?? 0) > 0 && i.materialId).map((i) => ({ materialId: i.materialId as string, qtd: qtds[i.codigo] }))
+    if (!itens.length) return setErro('Informe a quantidade aplicada de ao menos um material.')
+    const acima = carro.find((i) => (qtds[i.codigo] ?? 0) > i.qtd)
+    if (acima) return setErro(`${acima.material}: o carro tem ${acima.qtd.toLocaleString('pt-BR')} ${acima.unidade}. Confira a quantidade aplicada.`)
+    setGravando(true)
+    setErro(null)
+    try {
+      await lancarAplicado(equipeId, itens, data, obs)
+      onFechar()
+    } catch (e) {
+      setErro(mensagemErro(e))
+    } finally {
+      setGravando(false)
+    }
+  }
+  return (
+    <div className="pilha lancar-aplicado">
+      <div className="dupla-botoes">
+        <label className="campo-bloco">
+          <span>Data do serviço</span>
+          <input className="campo-texto" type="date" value={data} max={diasAtras(0)} onChange={(e) => setData(e.target.value)} />
+        </label>
+        <label className="campo-bloco">
+          <span>Serviço ou OS (opcional)</span>
+          <input className="campo-texto" value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: OS 123456, troca de padrão" />
+        </label>
+      </div>
+      <ul className="lista-separar">
+        {carro.map((i) => (
+          <li key={i.codigo}>
+            <span className="corta">
+              {i.material} <span className="sec">· no carro {i.qtd.toLocaleString('pt-BR')} {i.unidade}</span>
+            </span>
+            <span className="celula-qtd">
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={i.qtd}
+                value={qtds[i.codigo] ?? 0}
+                aria-label={`Aplicado de ${i.material}`}
+                onChange={(e) => setQtds((q) => ({ ...q, [i.codigo]: Math.max(0, Number(e.target.value) || 0) }))}
+              />
+              <span className="sec">{i.unidade}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <MensagemErro erro={erro} />
+      <div className="dupla-botoes">
+        <button type="button" className="botao-v2 baixo" onClick={() => void gravar()} disabled={gravando}>
+          {gravando ? 'Gravando…' : 'Lançar aplicado'}
+        </button>
+        <button type="button" className="botao-v2 claro baixo" onClick={onFechar}>
+          Voltar
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Seriais do documento: completa os medidores que saíram sem serial
+
+function SeriaisDoDocumento({ tipo, id, itens, pode }: { tipo: 'saida' | 'remessa'; id: string; itens: { materialId?: string; material: string; codigo: string; qtd: number; seriais?: string[] }[]; pode: boolean }) {
+  const { serializados, registrarSeriais } = useDados()
+  const faltando = itens.filter((i) => serializados.has(i.codigo) && (i.seriais?.length ?? 0) < i.qtd)
+  const [novos, setNovos] = useState<Record<string, string[]>>({})
+  const [erro, setErro] = useState<string | null>(null)
+  const [gravando, setGravando] = useState(false)
+  if (!faltando.length) return null
+  if (!pode) return <p className="nota-v2">Faltam seriais de medidor neste documento: {faltando.map((i) => `${i.material} (${(i.seriais?.length ?? 0)} de ${i.qtd})`).join(', ')}.</p>
+  const adicionar = (codigo: string, serial: string, limite: number) =>
+    setNovos((n) => {
+      const atual = n[codigo] ?? []
+      if (atual.includes(serial) || atual.length >= limite) return n
+      return { ...n, [codigo]: [...atual, serial] }
+    })
+  async function gravar() {
+    const lista: SeriaisDoItem[] = faltando.filter((i) => i.materialId && novos[i.codigo]?.length).map((i) => ({ materialId: i.materialId as string, seriais: novos[i.codigo] }))
+    if (!lista.length) return setErro('Bipe ou digite ao menos um serial.')
+    setGravando(true)
+    setErro(null)
+    try {
+      await registrarSeriais(tipo, id, lista)
+      setNovos({})
+    } catch (e) {
+      setErro(mensagemErro(e))
+    } finally {
+      setGravando(false)
+    }
+  }
+  return (
+    <section className="secao-janela" aria-label="Seriais de medidor">
+      <h3>
+        Seriais de medidor <span className="sec">· vão para a planilha do TraceOne</span>
+      </h3>
+      <ul className="lista-separar">
+        {faltando.map((i) => {
+          const ja = i.seriais?.length ?? 0
+          const aqui = novos[i.codigo] ?? []
+          return (
+            <li key={i.codigo} className="coluna">
+              <span className="corta">
+                {i.material} <span className="sec">· {ja + aqui.length} de {i.qtd}</span>
+              </span>
+              <CampoSerial material={i.material} onLer={(x) => adicionar(i.codigo, x, i.qtd - ja)} />
+              {aqui.length > 0 && (
+                <span className="seriais-chips">
+                  {aqui.map((x) => (
+                    <button key={x} type="button" className="chip-mini" title="Tirar este serial" onClick={() => setNovos((n) => ({ ...n, [i.codigo]: (n[i.codigo] ?? []).filter((y) => y !== x) }))}>
+                      {x} ×
+                    </button>
+                  ))}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <MensagemErro erro={erro} />
+      <button type="button" className="botao-v2 baixo largura-auto" onClick={() => void gravar()} disabled={gravando}>
+        {gravando ? 'Gravando…' : 'Gravar seriais'}
+      </button>
+    </section>
   )
 }

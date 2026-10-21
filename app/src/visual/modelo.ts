@@ -142,14 +142,72 @@ export function dataHora(iso: string | null | undefined): string {
   return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')
 }
 
-/** Indicadores do topo: solicitações na fila, despachos em trânsito, divergências abertas. */
+// ---------------------------------------------------------------------------
+// Séries por dia: os gráficos do Início olham os últimos DIAS_SERIE dias.
+
+export const DIAS_SERIE = 14
+
+/** Dia no fuso local como "AAAA-MM-DD". */
+const chaveDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** "13/10/2026 14:05" (como dataHora mostra) → "2026-10-13". */
+export function diaDe(texto: string): string {
+  const [d, m, a] = texto.slice(0, 10).split('/')
+  return `${a}-${m}-${d}`
+}
+
+/** O dia de `dias` dias atrás, como "AAAA-MM-DD". */
+export function diasAtras(dias: number, hoje = new Date()): string {
+  return chaveDia(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - dias))
+}
+
+/** Soma por dia dos últimos `dias` dias, do mais antigo até hoje. Evento fora da janela não conta. */
+export function porDia(eventos: { dia: string; qtd: number }[], dias = DIAS_SERIE, hoje = new Date()): number[] {
+  const soma = new Map(Array.from({ length: dias }, (_, i) => [diasAtras(dias - 1 - i, hoje), 0]))
+  for (const e of eventos) if (soma.has(e.dia)) soma.set(e.dia, (soma.get(e.dia) ?? 0) + e.qtd)
+  return [...soma.values()]
+}
+
+/** A segunda metade da série soma mais que a primeira? */
+const subiu = (serie: number[]) => {
+  const meio = Math.floor(serie.length / 2)
+  const soma = (xs: number[]) => xs.reduce((t, v) => t + v, 0)
+  return soma(serie.slice(meio)) > soma(serie.slice(0, meio))
+}
+
+/** Indicadores do topo: solicitações na fila, despachos em trânsito, divergências abertas. As barras são os últimos dias. */
 export type Indicador = { id: string; valor: number; legenda: string; subindo: boolean; tom: Tom; barras: number[] }
-export function indicadores(fila: number, emTransito: number, divergencias: number): Indicador[] {
+export type SeriesIndicadores = { solicitacoes: number[]; despachos: number[]; divergencias: number[] }
+export function indicadores(fila: number, emTransito: number, divergencias: number, series: SeriesIndicadores): Indicador[] {
   return [
-    { id: 'fila', valor: fila, legenda: 'Solicitações na fila', subindo: false, tom: 'ok', barras: [] },
-    { id: 'transito', valor: emTransito, legenda: 'Despachos em trânsito', subindo: false, tom: 'ok', barras: [] },
-    { id: 'divergencias', valor: divergencias, legenda: 'Divergências abertas', subindo: false, tom: divergencias ? 'alerta' : 'ok', barras: [] },
+    { id: 'fila', valor: fila, legenda: 'Solicitações na fila', subindo: subiu(series.solicitacoes), tom: 'ok', barras: series.solicitacoes },
+    { id: 'transito', valor: emTransito, legenda: 'Despachos em trânsito', subindo: subiu(series.despachos), tom: 'ok', barras: series.despachos },
+    { id: 'divergencias', valor: divergencias, legenda: 'Divergências abertas', subindo: subiu(series.divergencias), tom: divergencias ? 'alerta' : 'ok', barras: series.divergencias },
   ]
+}
+
+/** Solicitações abertas, despachos que saíram e divergências abertas, por dia. */
+export function seriesIndicadores(solicitacoes: Solicitacao[], despachos: Despacho[], divergencias: Divergencia[], hoje = new Date()): SeriesIndicadores {
+  return {
+    solicitacoes: porDia(solicitacoes.filter((s) => s.aberta).map((s) => ({ dia: diaDe(s.aberta), qtd: 1 })), DIAS_SERIE, hoje),
+    despachos: porDia(despachos.filter((d) => d.saida && !d.portador).map((d) => ({ dia: diaDe(d.saida), qtd: 1 })), DIAS_SERIE, hoje),
+    divergencias: porDia(divergencias.map((d) => ({ dia: diasAtras(d.dias, hoje), qtd: 1 })), DIAS_SERIE, hoje),
+  }
+}
+
+/** Entregas às bases por dia: itens que saíram do 211 e itens recebidos nas bases. */
+export function entregasPorDia(despachos: Despacho[], hoje = new Date()): { enviado: number[]; recebido: number[] } {
+  const total = (d: Despacho, recebido: boolean) => d.itens.reduce((t, i) => t + (recebido ? (i.recebido ?? i.qtd) : i.qtd), 0)
+  return {
+    enviado: porDia(despachos.filter((d) => d.saida).map((d) => ({ dia: diaDe(d.saida), qtd: total(d, false) })), DIAS_SERIE, hoje),
+    recebido: porDia(despachos.filter((d) => d.recebidoEm).map((d) => ({ dia: diaDe(d.recebidoEm ?? ''), qtd: total(d, true) })), DIAS_SERIE, hoje),
+  }
+}
+
+/** Retiradas de equipe por dia: no balcão do 211 e nas bases. */
+export function retiradasPorDia(retiradas: { local: string; data: string }[], hoje = new Date()): { no211: number[]; nasBases: number[] } {
+  const de = (no211: boolean) => porDia(retiradas.filter((r) => (r.local === '211') === no211).map((r) => ({ dia: diaDe(r.data), qtd: 1 })), DIAS_SERIE, hoje)
+  return { no211: de(true), nasBases: de(false) }
 }
 
 // ---------------------------------------------------------------------------
@@ -187,6 +245,8 @@ export type Solicitacao = {
   despacho?: string
   observacao?: string
   itens: ItemSolicitacao[]
+  /** O 211 devolveu para a gestão porque faltou material para despachar o aprovado. */
+  devolucao?: { motivo: string; em: string; por: string }
 }
 
 /** Motivo padrão cadastrado pela gestão (motivos_reducao): "reducao" no corte da aprovação, "cancelamento" no cancelamento da solicitação. */
@@ -195,6 +255,15 @@ export type MotivoReducao = { descricao: string; exigeTexto: boolean; uso: UsoMo
 
 /** Na fila: ainda falta analisar ou despachar. As outras vão para o histórico. */
 export const naFila = (s: Solicitacao) => s.situacao === 'aguardando' || s.situacao === 'aprovada'
+
+/**
+ * A fila de cada cargo: a gestão (aprova) e as bases veem aguardando e aprovadas;
+ * o operador do 211 só as aprovadas pela gestão, prontas para separar e despachar.
+ */
+export function filaDoCargo(solicitacoes: Solicitacao[], p: { aprova: boolean; opera211: boolean; bases: readonly string[] }): Solicitacao[] {
+  const soDespacha = p.opera211 && !p.aprova
+  return solicitacoes.filter((s) => (soDespacha && !p.bases.includes(s.base) ? s.situacao === 'aprovada' : naFila(s)))
+}
 
 /** Com o estoque de hoje, dá para atender a solicitação por completo, em parte ou nada? (itens cancelados não contam) */
 export type Capacidade = 'completo' | 'parcial' | 'nenhum'
@@ -442,11 +511,14 @@ export function lerCodigo(bruto: string, caixas: Caixas = {}): { tipo: 'caixa'; 
   return { tipo: 'desconhecido' }
 }
 
+/** O que a equipe aplicou nos serviços: vem da automação do GDIS ou é lançado à mão. Desconta do carro. */
+export type Aplicado = { equipe: string; codigo: string; material: string; unidade: string; qtd: number; data: string; origem: 'manual' | 'gdis' }
+
 /**
- * Material no carro da equipe: soma do que ela retirou, por material, com os seriais.
- * Ainda não desconta o que foi aplicado em campo.
+ * Material no carro da equipe: o que ela retirou menos o que aplicou nos serviços, por material, com os seriais.
+ * Material todo aplicado sai da lista.
  */
-export function estoqueDoCarro(equipe: string, retiradas: Retirada[]): ItemRetirada[] {
+export function estoqueDoCarro(equipe: string, retiradas: Retirada[], aplicados: Aplicado[] = []): ItemRetirada[] {
   const porCodigo = new Map<string, ItemRetirada>()
   for (const r of retiradas) {
     if (r.equipe !== equipe) continue
@@ -459,7 +531,20 @@ export function estoqueDoCarro(equipe: string, retiradas: Retirada[]): ItemRetir
       }
     }
   }
-  return [...porCodigo.values()].sort((a, b) => a.material.localeCompare(b.material, 'pt-BR'))
+  for (const a of aplicados) {
+    const atual = a.equipe === equipe ? porCodigo.get(a.codigo) : undefined
+    if (atual) atual.qtd -= a.qtd
+  }
+  return [...porCodigo.values()].filter((i) => i.qtd > 0).sort((a, b) => a.material.localeCompare(b.material, 'pt-BR'))
+}
+
+/** Retirado e aplicado da equipe por material, para mostrar a conta do carro. */
+export function contaDoCarro(equipe: string, retiradas: Retirada[], aplicados: Aplicado[] = []): Map<string, { retirado: number; aplicado: number }> {
+  const conta = new Map<string, { retirado: number; aplicado: number }>()
+  const de = (c: string) => conta.get(c) ?? conta.set(c, { retirado: 0, aplicado: 0 }).get(c)!
+  for (const r of retiradas) if (r.equipe === equipe) for (const i of r.itens) de(i.codigo).retirado += i.qtd
+  for (const a of aplicados) if (a.equipe === equipe) de(a.codigo).aplicado += a.qtd
+  return conta
 }
 
 // ---------------------------------------------------------------------------
@@ -487,10 +572,10 @@ export function minimosDaEquipe(e: Equipe, kit: KitPorTipo = KIT_VAZIO): MinimoC
  * Carro comparado ao mínimo: todo material com mínimo aparece (saldo 0 se a equipe não tem),
  * mais o que está no carro fora do kit (mínimo 0, não conta para a cor).
  */
-export function estoqueDaEquipe(e: Equipe, retiradas: Retirada[], kit: KitPorTipo = KIT_VAZIO): LinhaEstoque[] {
+export function estoqueDaEquipe(e: Equipe, retiradas: Retirada[], kit: KitPorTipo = KIT_VAZIO, aplicados: Aplicado[] = []): LinhaEstoque[] {
   const linhas = new Map<string, LinhaEstoque>()
   for (const m of minimosDaEquipe(e, kit)) linhas.set(m.codigo, { material: m.material, codigo: m.codigo, unidade: m.unidade, saldo: 0, minimo: m.minimo })
-  for (const i of estoqueDoCarro(e.id, retiradas)) {
+  for (const i of estoqueDoCarro(e.id, retiradas, aplicados)) {
     const l = linhas.get(i.codigo)
     if (l) l.saldo = i.qtd
     else linhas.set(i.codigo, { material: i.material, codigo: i.codigo, unidade: i.unidade, saldo: i.qtd, minimo: 0 })
@@ -499,13 +584,13 @@ export function estoqueDaEquipe(e: Equipe, retiradas: Retirada[], kit: KitPorTip
 }
 
 /** Nível do carro: o pior material com mínimo. Sem kit nem ajuste, "sem" (cinza). */
-export function nivelDaEquipe(e: Equipe, retiradas: Retirada[], kit: KitPorTipo = KIT_VAZIO): Nivel {
-  return nivelDoLocal(estoqueDaEquipe(e, retiradas, kit).filter((l) => l.minimo > 0))
+export function nivelDaEquipe(e: Equipe, retiradas: Retirada[], kit: KitPorTipo = KIT_VAZIO, aplicados: Aplicado[] = []): Nivel {
+  return nivelDoLocal(estoqueDaEquipe(e, retiradas, kit, aplicados).filter((l) => l.minimo > 0))
 }
 
 /** Pior nível entre os carros com origem no local, para o aviso no mapa geral. Null quando todos estão normais ou sem mínimo. */
-export function nivelDasEquipes(local: CodigoLocal, equipes: Equipe[], retiradas: Retirada[], kit: KitPorTipo = KIT_VAZIO): NivelItem | null {
-  const niveis = equipesDaOrigem(local, equipes).map((e) => nivelDaEquipe(e, retiradas, kit))
+export function nivelDasEquipes(local: CodigoLocal, equipes: Equipe[], retiradas: Retirada[], kit: KitPorTipo = KIT_VAZIO, aplicados: Aplicado[] = []): NivelItem | null {
+  const niveis = equipesDaOrigem(local, equipes).map((e) => nivelDaEquipe(e, retiradas, kit, aplicados))
   if (niveis.includes('abaixo')) return 'abaixo'
   if (niveis.includes('proximo')) return 'proximo'
   return null
@@ -615,6 +700,7 @@ export const ROTULO_ACAO: Record<string, string> = {
   'solicitacao.criada': 'Solicitação criada',
   'solicitacao.aprovada': 'Aprovada e separada',
   'solicitacao.cancelada': 'Solicitação cancelada',
+  'solicitacao.devolvida': 'Devolvida à gestão',
   'despacho.criado': 'Despacho gerado',
   'entrada.registrada': 'Entrada registrada',
   'despacho.recebido': 'Recebido na base',
@@ -650,7 +736,7 @@ export const rotuloAcao = (acao: string) => ROTULO_ACAO[acao] ?? acao
 /** Tom do selo de cada evento: alerta para cancelamento e divergência aberta, ok para o que conclui. */
 export function tomDoEvento(acao: string): 'ok' | 'alerta' | 'transito' | 'neutro' {
   if (acao === 'divergencia.tratada') return 'ok'
-  if (/cancelad|divergencia|devolvido|arquivada/.test(acao)) return 'alerta'
+  if (/cancelad|divergencia|devolvid|arquivada/.test(acao)) return 'alerta'
   if (/aprovad|recebido|anexada|encerrado|lancado|foto|reativada|balcao/.test(acao)) return 'ok'
   if (acao === 'despacho.criado' || acao === 'entrada.registrada') return 'transito'
   return 'neutro'

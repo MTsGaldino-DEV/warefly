@@ -87,7 +87,10 @@ test('gestora aprova a solicitação e gera o despacho; o saldo do 211 sai', asy
   await page.getByRole('button', { name: /Resplendor · SOL-\d{4}-\d{5}/ }).click()
   const janela = page.getByRole('dialog', { name: /^SOL-\d{4}-\d{5}$/ })
   await expect(janela.getByLabel(/Quantidade aprovada de FITA ISOLANTE E2E \(até 10\)/)).toHaveValue('10')
-  await janela.getByRole('button', { name: 'Aprovar e gerar despacho' }).click()
+  // A gestora aprova; como também opera o 211, despacha em seguida o aprovado.
+  await janela.getByRole('button', { name: 'Aprovar', exact: true }).click()
+  await expect(janela.getByText('Aprovada e separada', { exact: true }).first()).toBeVisible()
+  await janela.getByRole('button', { name: 'Gerar despacho' }).click()
 
   // Abre a guia do despacho para imprimir; fechando, fica a janela do despacho.
   const guia = page.getByRole('dialog', { name: /Guia de despacho DSP-\d{4}-\d{5}/ })
