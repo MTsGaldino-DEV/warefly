@@ -62,13 +62,13 @@ test('admin atribui bases ao supervisor Victor', async ({ page }) => {
   await entrar(page, 'admin')
   await page.goto('/admin/usuarios')
   await page.getByRole('row', { name: /Victor/ }).click()
-  for (const base of ['Mantena', 'Itabirinha', 'Coroaci']) {
-    await page.getByRole('checkbox', { name: new RegExp(base) }).check()
+  const supervisor = page.getByRole('group', { name: 'Supervisor' })
+  for (const [codigo, base] of [['MNT', 'Mantena'], ['ITB', 'Itabirinha'], ['CRC', 'Coroaci']]) {
+    await supervisor.getByRole('checkbox', { name: new RegExp(base) }).click()
+    await expect(page.getByText(new RegExp(`supervisiona ${codigo}\.`))).toBeVisible()
+    await expect(supervisor.getByRole('checkbox', { name: new RegExp(base) })).toBeChecked()
   }
-  await page.getByRole('button', { name: 'Adicionar atribuição' }).click()
-  await expect(page.getByText('Atribuição adicionada.')).toBeVisible()
-  await expect(page.getByRole('row', { name: /MNT.*Mantena.*Responsável/ })).toBeVisible()
-  await expect(page.getByRole('row', { name: /MNT.*Mantena.*Supervisor/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Victor/ }).getByText('Supervisor')).toBeVisible()
 })
 
 test('admin carrega o saldo inicial do 211 e de Mantena', async ({ page }) => {
@@ -108,8 +108,9 @@ test('supervisor não acessa os cadastros do admin', async ({ page }) => {
 test('gestora mantém os motivos de redução; supervisor não acessa', async ({ page }) => {
   await entrar(page, 'carlos')
   await page.goto('/cadastros/motivos')
-  await expect(page.getByRole('heading', { name: 'Motivos de redução', level: 1 })).toBeVisible()
-  await expect(page.getByLabel(/^Nome do motivo/)).toHaveCount(4)
+  await expect(page.getByRole('heading', { name: 'Motivos padrão', level: 1 })).toBeVisible()
+  // Redução na aprovação abre primeiro, com os 7 padrões.
+  await expect(page.getByLabel(/^Nome do motivo/)).toHaveCount(7)
   await page.getByLabel('Novo motivo').fill('Pedido em duplicidade')
   await page.getByRole('button', { name: 'Cadastrar motivo' }).click()
   await expect(page.getByText('Motivo "Pedido em duplicidade" cadastrado.')).toBeVisible()

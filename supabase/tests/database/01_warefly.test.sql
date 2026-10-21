@@ -274,7 +274,7 @@ select lives_ok(
 select is((select status from pedidos where id = tests.id('ped1')), 'aprovado'::status_pedido, 'pedido aprovado');
 select throws_like(
   $$ select rpc_enviar_remessa_pedido(tests.id('ped1'), tests.j('[{"material_id":"PARAF","qtd_enviada":25}]')) $$,
-  'Quantidade enviada%maior que a aprovada%', 'não envia acima do aprovado');
+  '%leva exatamente o que a gestão aprovou%', 'não envia diferente do aprovado');
 select lives_ok(
   $$ with r as (select rpc_enviar_remessa_pedido(tests.id('ped1'),
        tests.j('[{"material_id":"PARAF","qtd_enviada":20},{"material_id":"CONEC","qtd_enviada":3},{"material_id":"CABO","qtd_enviada":10}]'),

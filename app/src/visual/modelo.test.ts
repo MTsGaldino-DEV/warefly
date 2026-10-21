@@ -7,7 +7,13 @@ import {
   capacidade,
   coberturaDasBases,
   colaborador,
+  contaDoCarro,
+  filaDoCargo,
+  retiradasPorDia,
   dataHora,
+  diaDe,
+  entregasPorDia,
+  porDia,
   documento,
   emCaixas,
   equipeDe,
@@ -92,8 +98,8 @@ const SOL: Solicitacao = {
 }
 
 describe('recursos ligados ao banco', () => {
-  it('reservas e despacho avulso têm banco; seriais, kit mínimo e cadastro de equipe na tela nova ainda não', () => {
-    expect(RECURSOS).toEqual({ reservas: true, seriais: false, kitMinimo: false, cadastroEquipe: false, despachoAvulso: true })
+  it('tudo tem banco, menos o leitor de seriais de medidor', () => {
+    expect(RECURSOS).toEqual({ reservas: true, seriais: false, kitMinimo: true, cadastroEquipe: true, despachoAvulso: true })
   })
   it('kit mínimo vazio e sem caixas de medidor: nada é inventado', () => {
     expect(KIT_VAZIO).toEqual({ Moto: [], 'Moto/Multifuncional': [] })
@@ -347,6 +353,18 @@ describe('equipes e acesso às bases', () => {
     expect(medidor?.seriais).toHaveLength(12)
     expect(estoqueDoCarro('e6', RET)).toEqual([])
   })
+  it('carro desconta o aplicado nos serviços; material todo aplicado sai da lista', () => {
+    const aplicados = [
+      { equipe: 'e3', codigo: '10018832', material: 'Lacre', unidade: 'un', qtd: 20, data: '14/10/2026', origem: 'gdis' as const },
+      { equipe: 'e3', codigo: '10052311', material: 'Medidor', unidade: 'un', qtd: 12, data: '14/10/2026', origem: 'manual' as const },
+      { equipe: 'e1', codigo: '10018832', material: 'Lacre', unidade: 'un', qtd: 99, data: '14/10/2026', origem: 'gdis' as const },
+    ]
+    const carro = estoqueDoCarro('e3', RET, aplicados)
+    expect(carro.find((i) => i.codigo === '10018832')?.qtd).toBe(4)
+    expect(carro.find((i) => i.codigo === '10052311')).toBeUndefined()
+    expect(contaDoCarro('e3', RET, aplicados).get('10018832')).toEqual({ retirado: 24, aplicado: 20 })
+    expect(estoqueDaEquipe(EQ[1], RET, KIT_VAZIO, aplicados).find((l) => l.codigo === '10018832')?.saldo).toBe(4)
+  })
   it('matrícula fora da lista de colaboradores é recusada', () => {
     expect(validarEquipe({ ...nova, integrantes: ['99999'] }, EQ, PESSOAS, SUPERVISORES)).toContain('Matrícula 99999 não está na lista de colaboradores.')
   })
@@ -389,5 +407,69 @@ describe('retiradas por matrícula', () => {
   it('ignora pontuação na matrícula digitada', () => {
     expect(retiradasDaMatricula(RET, '52.210')).toHaveLength(2)
     expect(retiradasDaMatricula(RET, '99999')).toHaveLength(0)
+  })
+})
+
+describe('séries por dia', () => {
+  const hoje = new Date(2026, 9, 20, 10, 0)
+
+  it('lê o dia do texto de dataHora', () => {
+    expect(diaDe('13/10/2026 14:05')).toBe('2026-10-13')
+  })
+
+  it('soma por dia na janela, do mais antigo até hoje, e ignora o que está fora', () => {
+    const serie = porDia(
+      [
+        { dia: '2026-10-20', qtd: 2 },
+        { dia: '2026-10-20', qtd: 1 },
+        { dia: '2026-10-07', qtd: 5 },
+        { dia: '2026-10-06', qtd: 9 },
+      ],
+      14,
+      hoje,
+    )
+    expect(serie).toHaveLength(14)
+    expect(serie[0]).toBe(5)
+    expect(serie[13]).toBe(3)
+    expect(serie.reduce((t, v) => t + v, 0)).toBe(8)
+  })
+
+  it('entregas: saiu pela data de saída, recebido pela data de recebimento e pela quantidade recebida', () => {
+    const d = {
+      id: '1', numero: 'DSP-1', base: 'ITN', solicitacao: '', situacao: '', conferido: 100, enviadoPor: '', veiculo: '', ativo: false,
+      saida: '18/10/2026 08:00', recebidoPor: 'Ana', recebidoEm: '19/10/2026 09:00',
+      itens: [{ material: 'Cabo', codigo: '1', unidade: 'M', qtd: 10, recebido: 8 }],
+    } as const
+    const { enviado, recebido } = entregasPorDia([{ ...d, itens: [...d.itens] }], hoje)
+    expect(enviado[11]).toBe(10)
+    expect(recebido[12]).toBe(8)
+  })
+})
+
+describe('fila de cada cargo', () => {
+  const lista: Solicitacao[] = [
+    { ...SOL, id: 'a', situacao: 'aguardando' },
+    { ...SOL, id: 'b', situacao: 'aprovada' },
+    { ...SOL, id: 'c', situacao: 'enviada' },
+    { ...SOL, id: 'd', base: 'MNT', situacao: 'aguardando' },
+  ]
+  it('a gestão vê aguardando e aprovadas', () => {
+    expect(filaDoCargo(lista, { aprova: true, opera211: true, bases: [] }).map((s) => s.id)).toEqual(['a', 'b', 'd'])
+  })
+  it('o operador do 211 só vê as aprovadas pela gestão', () => {
+    expect(filaDoCargo(lista, { aprova: false, opera211: true, bases: [] }).map((s) => s.id)).toEqual(['b'])
+  })
+  it('a base acompanha as dela, aguardando e aprovadas', () => {
+    expect(filaDoCargo(lista, { aprova: false, opera211: false, bases: ['RSP'] }).map((s) => s.id)).toEqual(['a', 'b', 'd'])
+  })
+})
+
+describe('retiradas no balcão por dia', () => {
+  it('separa o 211 Geral das bases, na janela de dias', () => {
+    const hoje = new Date(2026, 9, 13, 18)
+    const r = retiradasPorDia([{ local: '211', data: '13/10/2026 09:00' }, { local: '211', data: '13/10/2026 10:00' }, { local: 'MNT', data: '12/10/2026 08:00' }, { local: '211', data: '01/09/2026 08:00' }], hoje)
+    expect(r.no211.at(-1)).toBe(2)
+    expect(r.nasBases.at(-2)).toBe(1)
+    expect(r.no211.reduce((t, v) => t + v, 0)).toBe(2)
   })
 })

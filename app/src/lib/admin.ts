@@ -8,6 +8,10 @@ export const ROTA_ADMIN = '/admin'
 /** Sub-abas da administração. */
 export const ABAS_ADMIN = [
   { para: '/admin/inventario', rotulo: 'Inventário', gestora: true },
+  { para: '/admin/logs', rotulo: 'Logs', gestora: true },
+  { para: '/admin/motivos', rotulo: 'Motivos', gestora: true },
+  { para: '/admin/minimos', rotulo: 'Mínimos', gestora: true },
+  { para: '/admin/usuarios', rotulo: 'Usuários', gestora: false },
   { para: '/admin/automacoes', rotulo: 'Automações', gestora: false },
   { para: '/admin/sobre', rotulo: 'Sobre', gestora: false },
 ] as const

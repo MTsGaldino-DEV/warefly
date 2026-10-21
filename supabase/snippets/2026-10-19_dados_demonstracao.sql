@@ -38,6 +38,10 @@ $$;
 -- Entra como a pessoa (o mesmo que o app faz com o token dela).
 create function demo.como(p text) returns void language plpgsql as $$
 begin
+  -- O log grava os documentos com itens no commit. Antes de trocar de
+  -- pessoa, grava o que a anterior fez, para o evento sair no nome dela.
+  set constraints all immediate;
+  set constraints all deferred;
   perform set_config('request.jwt.claims', json_build_object('sub', demo.u(p), 'role', 'authenticated')::text, true);
   perform set_config('role', 'authenticated', true);
 end $$;
@@ -269,6 +273,24 @@ select rpc_salvar_contagem(c.id, demo.itens('[["99000001",5],["99000003",25]]', 
 reset role;
 
 -- ---------------------------------------------------------------------
+-- Mínimos: estoque mínimo dos locais (cores do mapa) e kit do carro
+-- 211: haste abaixo do mínimo, armação perto; AIM: fita abaixo; MNT: disjuntor perto.
+-- ---------------------------------------------------------------------
+select demo.como('carlos');
+select rpc_definir_minimos_local(demo.a('211'), demo.itens('[["99000001",50],["99000005",80],["99000009",100]]', 'qtd'));
+select rpc_definir_minimos_local(demo.a('RSP'), demo.itens('[["99000001",8],["99000002",100],["99000003",40]]', 'qtd'));
+select rpc_definir_minimos_local(demo.a('AIM'), demo.itens('[["99000001",10],["99000003",20],["99000005",2]]', 'qtd'));
+select rpc_definir_minimos_local(demo.a('MNT'), demo.itens('[["99000004",100],["99000008",14]]', 'qtd'));
+select rpc_definir_kit_minimo('moto', demo.itens('[["99000001",2],["99000002",20],["99000003",10]]', 'qtd'));
+select rpc_definir_kit_minimo('multifuncional', demo.itens('[["99000001",3],["99000003",15],["99000004",50],["99000008",4]]', 'qtd'));
+reset role;
+
+-- Retirada no balcão do 211: Vinícius leva para Aimorés (guia ainda por anexar).
+select demo.como('gestao');
+select rpc_retirada_balcao(demo.a('AIM'), demo.u('vinicius'), demo.itens('[["99000001",10]]', 'qtd'), 'Levou na caminhonete do supervisor');
+reset role;
+
+-- ---------------------------------------------------------------------
 -- Reservas CEMIG (como viriam da planilha do SAP)
 -- ---------------------------------------------------------------------
 select demo.como('carlos');
@@ -289,9 +311,22 @@ update pedidos set solicitado_em = now() - interval '3 days 4 hours', criado_em 
 update pedidos set solicitado_em = now() - interval '2 days 6 hours', criado_em = now() - interval '2 days 6 hours' where solicitante_id = demo.a('AIM');
 update pedidos set solicitado_em = now() - interval '1 day 3 hours', criado_em = now() - interval '1 day 3 hours' where solicitante_id = demo.a('MNT');
 update pedidos set solicitado_em = now() - interval '5 hours', criado_em = now() - interval '5 hours' where solicitante_id = demo.a('SMS');
-update remessas set data_envio = fn_hoje() - 4, enviado_em = now() - interval '4 days', data_recebimento = fn_hoje() - 3, recebido_registrado_em = now() - interval '3 days'
+update remessas set data_envio = fn_hoje() - 3, enviado_em = now() - interval '3 days', data_recebimento = fn_hoje() - 2, recebido_registrado_em = now() - interval '2 days'
  where destino_id = demo.a('ITN');
 update remessas set enviado_em = now() - interval '20 hours', data_envio = fn_hoje() - 1 where destino_id = demo.a('MNT');
+update pedidos set aprovado_em = criado_em + interval '1 hour' where aprovado_em is not null and criado_em + interval '1 hour' < aprovado_em;
+
+-- O log acompanha as datas: grava o que falta e põe cada evento na data do documento.
+set constraints all immediate;
+set constraints all deferred;
+alter table public.eventos disable trigger eventos_imutavel;
+update eventos e set ocorrido_em = p.criado_em from pedidos p where e.entidade_id = p.id and e.acao = 'solicitacao.criada';
+update eventos e set ocorrido_em = p.aprovado_em from pedidos p where e.entidade_id = p.id and e.acao = 'solicitacao.aprovada';
+update eventos e set ocorrido_em = r.enviado_em from remessas r where e.entidade_id = r.id and e.acao = 'despacho.criado';
+update eventos e set ocorrido_em = r.recebido_registrado_em from remessas r where e.entidade_id = r.id and e.acao = 'despacho.recebido';
+update eventos e set ocorrido_em = r.recebido_registrado_em + interval '10 minutes'
+  from remessas r where e.entidade_id = r.id and e.acao in ('divergencia.justificada', 'divergencia.tratada');
+alter table public.eventos enable trigger eventos_imutavel;
 
 drop schema demo cascade;
 

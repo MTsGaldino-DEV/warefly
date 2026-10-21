@@ -7,6 +7,7 @@ import { lerPlanilha } from '../lib/planilha'
 import { lerReservas, type LinhaReserva } from '../lib/reservasPlanilha'
 import { useDados, type ResultadoReservas } from './DadosArmazem'
 import { Busca } from './Filtros'
+import { HistoricoDocumento } from './Historico'
 import { Bloco, Cab, MensagemErro } from './Moldura'
 import { nomeLocal, type CodigoBase, type CodigoLocal } from './modelo'
 import { Contador, Icone, type ConteudoJanela } from './Paineis'
@@ -195,7 +196,8 @@ export function JanelaContagem({ codigo, onFechar }: { codigo: CodigoLocal; onFe
   const d = useDados()
   const c = d.contagens.find((x) => x.local === codigo)
   const gestao = d.poderes.gestao
-  const podeContar = gestao || d.poderes.bases.includes(codigo as CodigoBase)
+  // Contagem de inventário é só da gestão do almoxarifado; os outros cargos consultam.
+  const podeContar = gestao
   const aberta = c?.situacao === 'aberta'
   const editavel = aberta && podeContar
   const [edicao, setEdicao] = useState<Record<string, string>>({})
@@ -381,6 +383,7 @@ export function JanelaContagem({ codigo, onFechar }: { codigo: CodigoLocal; onFe
                 </div>
               </section>
             )}
+            <HistoricoDocumento id={c.id} titulo="Histórico desta contagem" />
           </>
         )}
         {!c && ok && (

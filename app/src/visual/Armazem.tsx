@@ -9,12 +9,13 @@ import { DadosArmazemProvider, useDados, type Analise, type NovaRetirada, type N
 import { JanelaDetalhe } from './Detalhes'
 import { GuiaImpressao, type DocumentoGuia } from './Guia'
 import { Mapa } from './Mapa'
-import { indicadores, naFila, RECURSOS, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
+import { filaDoCargo, indicadores, RECURSOS, seriesIndicadores, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
 import { CartoesGraficos, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
 
-type AbaMenu = 'solicitacoes' | 'despachos' | 'estoque' | 'reservas' | 'equipes' | 'divergencias'
+type AbaMenu = 'solicitacoes' | 'separacao' | 'despachos' | 'estoque' | 'reservas' | 'equipes' | 'divergencias'
 const MENU: { tipo: AbaMenu; rotulo: string }[] = [
   { tipo: 'solicitacoes', rotulo: 'Solicitações' },
+  { tipo: 'separacao', rotulo: 'Separação' },
   { tipo: 'despachos', rotulo: 'Despachos' },
   { tipo: 'estoque', rotulo: 'Estoque' },
   ...(RECURSOS.reservas ? [{ tipo: 'reservas' as const, rotulo: 'Reservas' }] : []),
@@ -48,8 +49,15 @@ function Inicio() {
   const { perfil, rotuloPerfil, sair, ehAdmin, ehGestora } = useSessao()
   const dados = useDados()
   const { despachos, retiradas, equipes, solicitacoes, divergencias, grupos, poderes } = dados
-  // Reservas só para quem vê (operador do 211, gestão, admin).
-  const menu = MENU.filter((m) => m.tipo !== 'reservas' || poderes.veReservas)
+  // Equipe só consulta o estoque. Reservas: operador do 211, gestão, admin. Separação: quem opera o 211.
+  // Divergências: o operador de base não vê.
+  const menu = MENU.filter((m) => {
+    if (poderes.ehEquipe) return m.tipo === 'estoque'
+    if (m.tipo === 'reservas') return poderes.veReservas
+    if (m.tipo === 'separacao') return poderes.opera211
+    if (m.tipo === 'divergencias') return poderes.veDivergencias
+    return true
+  })
   const navegar = useNavigate()
   const [gaveta, setGaveta] = useState<ConteudoGaveta | null>(null)
   // Sub-base aberta no mapa (mostra as equipes com origem nela); null = mapa geral.
@@ -66,7 +74,7 @@ function Inicio() {
   const fecharGaveta = () => setGaveta(null)
   const fecharJanela = () => setJanela(null)
   const fecharGuia = () => setGuia(null)
-  const fila = solicitacoes.filter(naFila)
+  const fila = filaDoCargo(solicitacoes, poderes)
   const ativos = despachos.filter((d) => d.ativo)
   const aba = abaDe(gaveta)
   const qtdGrupos = grupos.filter((g) => g.id !== 'sem-grupo').length
@@ -119,15 +127,17 @@ function Inicio() {
             })}
           </nav>
           <div className="armazem-acoes">
-            <button
-              type="button"
-              className={`botao-quadrado${divergencias.length ? ' com-aviso' : ''}`}
-              aria-label={divergencias.length ? `Avisos: ${divergencias.length} ${divergencias.length === 1 ? 'divergência aberta' : 'divergências abertas'}` : 'Avisos: nenhuma divergência aberta'}
-              onClick={() => setGaveta({ tipo: 'divergencias' })}
-            >
-              <Icone nome="sino" />
-              {divergencias.length > 0 && <span className="bolinha" aria-hidden="true" />}
-            </button>
+            {poderes.veDivergencias && (
+              <button
+                type="button"
+                className={`botao-quadrado${divergencias.length ? ' com-aviso' : ''}`}
+                aria-label={divergencias.length ? `Avisos: ${divergencias.length} ${divergencias.length === 1 ? 'divergência aberta' : 'divergências abertas'}` : 'Avisos: nenhuma divergência aberta'}
+                onClick={() => setGaveta({ tipo: 'divergencias' })}
+              >
+                <Icone nome="sino" />
+                {divergencias.length > 0 && <span className="bolinha" aria-hidden="true" />}
+              </button>
+            )}
             <div className="conta-v2">
               <button type="button" className="botao-quadrado" aria-label="Conta" aria-expanded={contaAberta} onClick={() => setContaAberta(!contaAberta)}>
                 <Icone nome="pessoa" />
@@ -167,7 +177,13 @@ function Inicio() {
               </span>
             </div>
           </div>
-          <Indicadores lista={indicadores(fila.length, ativos.filter((d) => !d.recebidoPor).length, divergencias.length)} />
+          {!poderes.ehEquipe && (
+            <Indicadores
+              lista={indicadores(fila.length, ativos.filter((d) => !d.recebidoPor).length, divergencias.length, seriesIndicadores(solicitacoes, despachos, divergencias)).filter(
+                (k) => poderes.veDivergencias || k.id !== 'divergencias',
+              )}
+            />
+          )}
         </section>
 
         <div className="armazem-palco" ref={palco}>
@@ -201,8 +217,12 @@ function Inicio() {
               </button>
             </p>
           )}
-          <PainelSaida despachos={ativos} retiradas={retiradas} equipes={equipes} filaSolicitacoes={fila.length} onAbrir={setJanela} onGuia={setGuia} onSolicitacoes={() => setGaveta({ tipo: 'solicitacoes' })} />
-          <CartoesGraficos />
+          {!poderes.ehEquipe && (
+            <>
+              <PainelSaida despachos={ativos} retiradas={retiradas} equipes={equipes} filaSolicitacoes={fila.length} onAbrir={setJanela} onGuia={setGuia} onSolicitacoes={() => setGaveta({ tipo: 'solicitacoes' })} />
+              <CartoesGraficos />
+            </>
+          )}
           <AnimatePresence>
             {popover && (
               <PopoverDespacho
@@ -232,6 +252,7 @@ function Inicio() {
             onGerar={gerarDespacho}
             onCriarRetirada={criarRetirada}
             onCriarDespacho={criarDespacho}
+            onSalvarEquipe={dados.salvarEquipe}
             equipes={equipes}
             responsavel={responsavel}
           />

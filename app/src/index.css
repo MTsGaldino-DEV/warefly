@@ -75,7 +75,12 @@ kbd {
   flex-wrap: wrap;
   gap: var(--esp-4);
 }
-.nav-pilulas a {
+.nav-pilulas a,
+.nav-pilulas button {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: var(--esp-3);
@@ -88,11 +93,13 @@ kbd {
   white-space: nowrap;
   transition: background var(--transicao), box-shadow var(--transicao), color var(--transicao);
 }
-.nav-pilulas a:hover {
+.nav-pilulas a:hover,
+.nav-pilulas button:hover {
   background: var(--menu-hover);
   color: var(--menu-texto-ativo);
 }
-.nav-pilulas a[aria-current='page'] {
+.nav-pilulas a[aria-current='page'],
+.nav-pilulas button[aria-pressed='true'] {
   background: var(--menu-ativo);
   color: var(--menu-texto-ativo);
   box-shadow: var(--sombra-suave);

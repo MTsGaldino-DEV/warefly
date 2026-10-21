@@ -163,7 +163,7 @@ select set_eq($$ select almox_codigo from v_saldo $$, array['211', 'MNT', 'RSP']
 reset role;
 
 select tests.como('E1');
-select is((select count(*) from v_saldo)::int, 0, 'equipe não vê saldo de local');
+select set_eq($$ select almox_codigo from v_saldo $$, array['MNT'], 'equipe vê só o saldo das bases liberadas (o 211 não)');
 select throws_ok($$ select * from fn_disponivel_211() $$, '42501', null, 'equipe não vê o estoque do 211');
 reset role;
 select tests.como('SOLTO');
@@ -196,10 +196,18 @@ select throws_ok($$ select rpc_aprovar_pedido(tests.id('ped1'), tests.j('[{"mate
 reset role;
 
 select tests.como('OP211');
+select throws_ok($$ select rpc_aprovar_pedido(tests.id('ped1'), tests.j('[{"material_id":"PARAF","qtd_aprovada":10}]')) $$,
+  '42501', null, 'operador do 211 não aprova: a aprovação é da gestão');
+select throws_ok($$ select rpc_cancelar_pedido(tests.id('ped2'), 'Base pediu para cancelar') $$,
+  '42501', null, 'operador do 211 não cancela: devolve para a gestão');
+reset role;
+select tests.como('GESTORA');
 select lives_ok($$ select rpc_aprovar_pedido(tests.id('ped1'), tests.j('[{"material_id":"PARAF","qtd_aprovada":10}]')) $$,
-  'operador do 211 aprova');
+  'gestora aprova');
 select lives_ok($$ select rpc_cancelar_pedido(tests.id('ped2'), 'Base pediu para cancelar') $$,
-  'operador do 211 cancela pedido que o 211 atende');
+  'gestora cancela pedido que o 211 atende');
+reset role;
+select tests.como('OP211');
 select lives_ok(
   $$ with r as (select rpc_enviar_remessa_pedido(tests.id('ped1'), tests.j('[{"material_id":"PARAF","qtd_enviada":10}]'), null, 'GUIA-7') as id)
      insert into tests.ctx select 'rem1', id from r $$,

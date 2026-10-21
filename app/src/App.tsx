@@ -6,6 +6,8 @@ import { Layout } from './components/Layout'
 import { Aviso, Carregando, Marca } from './components/ui'
 import { Administracao } from './pages/admin/Administracao'
 import { Inventario } from './pages/admin/Inventario'
+import { Logs } from './pages/admin/Logs'
+import { Minimos } from './pages/admin/Minimos'
 import { AdminAlmoxarifados } from './pages/admin/Almoxarifados'
 import { Automacoes } from './pages/admin/Automacoes'
 import { ImportarMateriais } from './pages/admin/ImportarMateriais'
@@ -66,7 +68,6 @@ export default function App() {
               <Route path="cadastros/equipes/importar" element={<ImportarEquipes />} />
               <Route path="cadastros/grupos" element={<SoAdmin><Grupos /></SoAdmin>} />
               <Route path="admin/almoxarifados" element={<SoAdmin><AdminAlmoxarifados /></SoAdmin>} />
-              <Route path="admin/usuarios" element={<SoAdmin><AdminUsuarios /></SoAdmin>} />
               <Route path="admin/materiais" element={<SoAdmin><AdminMateriais /></SoAdmin>} />
               <Route path="admin/materiais/importar" element={<SoAdmin><ImportarMateriais /></SoAdmin>} />
               <Route path="admin/unidades" element={<SoAdmin><AdminUnidades /></SoAdmin>} />
@@ -74,6 +75,10 @@ export default function App() {
               {/* Administração: admin vê tudo; a gestora, só o Inventário (a própria tela filtra). */}
               <Route path="admin" element={<Administracao />}>
                 <Route path="inventario" element={<Inventario />} />
+                <Route path="logs" element={<Logs />} />
+                <Route path="motivos" element={<MotivosReducao />} />
+                <Route path="minimos" element={<Minimos />} />
+                <Route path="usuarios" element={<SoAdmin><AdminUsuarios /></SoAdmin>} />
                 <Route path="automacoes" element={<Automacoes />} />
                 <Route path="automacoes/requisicao-material" element={<RequisicaoMaterial />} />
                 <Route path="sobre" element={<Sobre />} />

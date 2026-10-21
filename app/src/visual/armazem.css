@@ -187,7 +187,7 @@
   flex-direction: column;
   gap: var(--esp-6);
   padding: var(--esp-8);
-  background: color-mix(in srgb, var(--superficie-painel) 72%, transparent);
+  background: color-mix(in srgb, var(--superficie) 94%, transparent);
 }
 .painel-solicitacoes .painel-cab { padding: 0 var(--esp-2) var(--esp-6); border-bottom: 1px solid var(--borda); }
 .chips-v2 { display: flex; flex-wrap: wrap; gap: var(--esp-3); }
@@ -310,7 +310,7 @@
   right: var(--esp-11);
   bottom: var(--esp-9);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--esp-8);
   pointer-events: none;
 }
@@ -326,7 +326,12 @@
 .linha-v2 .grade { stroke: var(--cor-dado-3); stroke-dasharray: 2 4; fill: none; }
 .linha-v2 .serie-a { stroke: var(--cor-operacao); stroke-width: 1.8; fill: none; }
 .linha-v2 .serie-b { stroke: var(--st-neutro); stroke-width: 1.3; fill: none; }
-.linha-v2 .ponto-pico { fill: var(--cor-operacao); stroke: var(--superficie-elevada); stroke-width: 2; }
+.grafico-v2.linhas .eixo-y { padding-bottom: 14px; }
+.linha-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.linha-plot { position: relative; flex: 1; min-height: 0; }
+.linha-plot .linha-v2 { display: block; width: 100%; }
+.linha-plot .ponto-pico { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--cor-operacao); box-shadow: 0 0 0 2px var(--superficie-elevada); }
+.eixo-x { display: flex; justify-content: space-between; height: 14px; align-items: flex-end; font-size: 0.58rem; color: var(--texto-3); }
 
 /* Peças do mapa */
 .no-rotulo { display: flex; flex-direction: column; gap: 1px; margin-top: var(--esp-4); font-size: 0.72rem; font-weight: var(--peso-medio); color: var(--texto); white-space: nowrap; }
@@ -586,7 +591,8 @@
   .armazem-cabecalho { padding-top: var(--esp-9); padding-bottom: var(--esp-6); }
 }
 @media (max-width: 1100px) {
-  .cartoes-graficos { display: none; }
+  /* Tela estreita: os gráficos continuam na tela, em fileira que rola de lado. */
+  .cartoes-graficos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 250px; overflow-x: auto; pointer-events: auto; padding-bottom: var(--esp-2); }
 }
 @media (max-width: 800px) {
   .armazem { height: auto; overflow: visible; }
@@ -631,7 +637,8 @@
 .coluna-prazo span.boa { background: var(--cor-operacao); }
 .coluna-prazo small { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font: var(--peso-medio) 0.55rem var(--fonte-mono); color: var(--texto-3); }
 .linha-meta { position: absolute; left: 0; right: 0; bottom: calc(var(--rotulo-prazo) + (100% - var(--rotulo-prazo)) * var(--meta)); border-top: 1px dashed var(--st-neutro-texto); pointer-events: none; }
-.linha-meta em { position: absolute; right: 0; top: -14px; font: var(--peso-medio) 0.56rem var(--fonte); font-style: normal; color: var(--st-neutro-texto); }
+.linha-meta em { position: absolute; left: 100%; top: -6px; padding-left: 4px; white-space: nowrap; font: var(--peso-medio) 0.56rem var(--fonte); font-style: normal; color: var(--st-neutro-texto); }
+.grafico-v2.prazo .barras-prazo { margin-right: 24px; }
 
 /* Janela grande no centro (ver mais detalhes) */
 .janela-veu { position: absolute; inset: 0; z-index: 14; background: color-mix(in srgb, var(--cor-estrutura) 18%, transparent); }
@@ -867,8 +874,12 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 .modo-saida small { font-size: 0.66rem; color: var(--texto-2); line-height: 1.3; }
 .modo-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--esp-4); }
 .modo-legenda { padding: 0 var(--esp-2); font-size: 0.68rem; font-weight: var(--peso-medio); color: var(--texto-2); }
-.painel-saida.modo-local { box-shadow: inset 0 3px 0 var(--cor-operacao-forte), inset 0 1px 0 var(--superficie-elevada), 0 16px 40px rgba(17, 24, 39, .08); }
-.painel-saida.modo-bases { box-shadow: inset 0 3px 0 var(--cor-marca), inset 0 1px 0 var(--superficie-elevada), 0 16px 40px rgba(17, 24, 39, .08); }
+/* Cartão flutuante de saída em branco sólido: contrasta com o fundo do mapa. */
+.painel-saida { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.painel-saida .linha-cartao, .painel-saida .linha-estoque { background: #f4f5f7; box-shadow: inset 0 0 0 1px var(--borda); }
+.painel-saida .linha-cartao.clicavel:hover { background: #eceef2; }
+.painel-saida.modo-local { box-shadow: inset 0 3px 0 var(--cor-operacao-forte), 0 0 0 1px var(--borda-forte), 0 18px 44px rgba(17, 24, 39, .14); }
+.painel-saida.modo-bases { box-shadow: inset 0 3px 0 var(--cor-marca), 0 0 0 1px var(--borda-forte), 0 18px 44px rgba(17, 24, 39, .14); }
 
 /* Legenda do gráfico de cobertura */
 .legenda-grafico { display: flex; flex-wrap: wrap; gap: var(--esp-3) var(--esp-7); font-size: 0.62rem; color: var(--texto-2); }
@@ -877,6 +888,7 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 .legenda-grafico i.critica { background: var(--st-alerta); }
 .legenda-grafico i.atencao { background: var(--st-atencao); }
 .legenda-grafico i.boa { background: var(--cor-operacao); }
+.legenda-grafico i.enviado { background: var(--st-neutro); }
 
 /* Retirada: quem é pela matrícula */
 .identidade { display: flex; align-items: center; gap: var(--esp-6); padding: var(--esp-6) var(--esp-7); border-radius: var(--raio-cartao); background: var(--st-ok-fundo); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cor-operacao) 30%, transparent); }
@@ -890,6 +902,7 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 
 /* Cadastro de equipe */
 .grade-campos.tres { grid-template-columns: 1.2fr 1fr 1fr; }
+.grade-campos.quatro { grid-template-columns: .8fr 1.2fr 1fr 1fr; }
 .linha-adicionar { display: flex; gap: var(--esp-3); align-items: center; }
 .linha-adicionar .campo-texto { flex: 1; max-width: 320px; }
 .linha-adicionar .mini-botao { min-height: 36px; }
@@ -1015,3 +1028,67 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 .legenda-mapa i.aviso-equipes { position: static; width: 10px; height: 10px; border-radius: var(--raio-pilula); box-shadow: 0 0 0 2px var(--st-alerta); background: var(--superficie-elevada); }
 .tabela-detalhe.carro-tab .linha-detalhe { grid-template-columns: 90px minmax(180px, 1fr) 100px 70px 140px minmax(90px, .7fr); }
 .secao-janela .chips-v2 { margin-bottom: var(--esp-4); }
+
+/* Histórico (log de eventos) de cada documento e dos inventários */
+.secao-janela h3 .ic { vertical-align: -3px; }
+.lista-eventos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-3); }
+.evento { position: relative; display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: var(--esp-5); }
+.evento:not(:last-child)::before { content: ''; position: absolute; left: 5px; top: 16px; bottom: calc(var(--esp-3) * -1); border-left: 2px solid var(--borda); }
+.evento-marco { width: 12px; height: 12px; margin-top: 5px; border-radius: var(--raio-pilula); background: var(--st-neutro); box-shadow: 0 0 0 3px var(--superficie-elevada); }
+.evento.ok .evento-marco { background: var(--cor-operacao); }
+.evento.alerta .evento-marco { background: var(--st-alerta); }
+.evento.transito .evento-marco { background: var(--st-transito); }
+.evento-corpo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-2); padding: var(--esp-4) var(--esp-6); border-radius: var(--raio-cartao); background: var(--superficie-elevada); min-width: 0; width: 100%; }
+.evento-topo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4); }
+.evento-resumo { font-size: 0.78rem; line-height: 1.4; overflow-wrap: anywhere; }
+.evento-corpo > div { width: 100%; }
+.tabela-detalhe.itens-evento { margin-top: var(--esp-3); background: var(--superficie); overflow-x: auto; }
+.tabela-detalhe.itens-evento .linha-detalhe { grid-template-columns: minmax(180px, 1.6fr) repeat(var(--colunas), minmax(80px, 1fr)); min-width: 420px; }
+
+/* Fotos do material despachado */
+.grade-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--esp-5); }
+.foto-despacho { display: flex; flex-direction: column; gap: var(--esp-2); padding: var(--esp-3); border-radius: var(--raio-cartao); background: var(--superficie-elevada); color: inherit; text-decoration: none; min-height: 120px; }
+.foto-despacho img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--raio-cartao) - 4px); background: var(--superficie); }
+
+/* Separação no 211 */
+.lista-separar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-2); }
+.lista-separar li { display: flex; justify-content: space-between; gap: var(--esp-5); font-size: 0.76rem; }
+.lista-separar .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.linha-estoque-topo .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Estoque de cada local lado a lado */
+.tabela-matriz-rolagem { overflow: auto; border-radius: var(--raio-cartao); background: var(--superficie-elevada); max-height: 62vh; }
+.tabela-matriz { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 0.76rem; }
+.tabela-matriz th, .tabela-matriz td { padding: var(--esp-4) var(--esp-5); border-bottom: 1px solid var(--borda); text-align: left; white-space: nowrap; }
+.tabela-matriz thead th { position: sticky; top: 0; z-index: 2; background: var(--superficie-elevada); font-size: 0.66rem; font-weight: var(--peso-medio); color: var(--texto-3); }
+.tabela-matriz tbody th { position: sticky; left: 0; z-index: 1; background: var(--superficie-elevada); font-weight: var(--peso-regular); }
+.tabela-matriz tbody th > span { display: block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.tabela-matriz th:first-child { width: 320px; }
+.tabela-matriz tbody th, .tabela-matriz tbody td { border-bottom: 0; box-shadow: inset 0 -1px 0 var(--borda); }
+.tabela-matriz thead th:first-child { left: 0; z-index: 3; }
+.tabela-matriz .num { text-align: right; font-variant-numeric: tabular-nums; }
+.link-coluna { border: 0; padding: 0; background: none; font: inherit; color: var(--cor-marca); cursor: pointer; }
+.link-coluna:hover { text-decoration: underline; }
+
+/* Novo despacho: coluna do que a base destino já tem */
+.tabela-detalhe.novo.com-destino .linha-detalhe { grid-template-columns: minmax(200px, 1.3fr) 110px 110px 170px minmax(200px, 1.2fr) 40px; }
+
+/* Serial de medidor: leitor ou digitação na linha do material */
+.campo-serial { width: 100%; max-width: 240px; min-height: 32px; font: var(--peso-medio) 0.74rem var(--fonte-mono); }
+
+/* Balcão: o carro da equipe da matrícula */
+.carro-balcao { padding: var(--esp-6) var(--esp-7); border-radius: var(--raio-cartao); background: var(--superficie); box-shadow: var(--sombra-cartao); }
+.lista-separar li.destaque { margin: 0 calc(var(--esp-3) * -1); padding: var(--esp-2) var(--esp-3); border-radius: var(--raio-cartao); background: var(--st-info-fundo); }
+.lista-separar li.coluna { flex-direction: column; align-items: stretch; gap: var(--esp-3); padding-bottom: var(--esp-4); border-bottom: 1px solid var(--borda); }
+.lista-separar .celula-qtd input { width: 84px; }
+.lancar-aplicado { padding: var(--esp-6) var(--esp-7); border-radius: var(--raio-cartao); background: var(--superficie); box-shadow: var(--sombra-cartao); }
+
+/* Cartões de gráfico: rótulos numa linha só; em tela baixa, sem legenda para não cobrir o mapa */
+.cartao-grafico .rotulo-trilho > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cartao-grafico .numero-grande .unidade { white-space: nowrap; }
+@media (max-height: 820px) {
+  .cartao-grafico { padding: var(--esp-6) var(--esp-8); gap: var(--esp-3); }
+  .cartao-grafico .legenda-grafico { display: none; }
+  .cartao-grafico .rotulo-trilho { margin-bottom: var(--esp-2); }
+}
+.lancar-aplicado .dupla-botoes .campo-bloco:last-child { flex: 1; }
