@@ -3024,6 +3024,25 @@ export type Database = {
         Args: { p_almox_id: string; p_observacao?: string }
         Returns: string
       }
+      rpc_admin_criar_usuario: {
+        Args: {
+          p_admin?: boolean
+          p_email: string
+          p_matricula: string
+          p_matricula_cemig: string
+          p_nome: string
+          p_senha: string
+        }
+        Returns: string
+      }
+      rpc_admin_redefinir_senha: {
+        Args: { p_id: string; p_senha: string }
+        Returns: undefined
+      }
+      rpc_admin_situacao_usuario: {
+        Args: { p_admin: boolean; p_ativo: boolean; p_id: string }
+        Returns: undefined
+      }
       rpc_aprovar_contagem: {
         Args: { p_contagem_id: string; p_justificativa?: string }
         Returns: string

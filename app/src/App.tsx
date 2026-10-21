@@ -68,7 +68,6 @@ export default function App() {
               <Route path="cadastros/equipes/importar" element={<ImportarEquipes />} />
               <Route path="cadastros/grupos" element={<SoAdmin><Grupos /></SoAdmin>} />
               <Route path="admin/almoxarifados" element={<SoAdmin><AdminAlmoxarifados /></SoAdmin>} />
-              <Route path="admin/usuarios" element={<SoAdmin><AdminUsuarios /></SoAdmin>} />
               <Route path="admin/materiais" element={<SoAdmin><AdminMateriais /></SoAdmin>} />
               <Route path="admin/materiais/importar" element={<SoAdmin><ImportarMateriais /></SoAdmin>} />
               <Route path="admin/unidades" element={<SoAdmin><AdminUnidades /></SoAdmin>} />
@@ -79,6 +78,7 @@ export default function App() {
                 <Route path="logs" element={<Logs />} />
                 <Route path="motivos" element={<MotivosReducao />} />
                 <Route path="minimos" element={<Minimos />} />
+                <Route path="usuarios" element={<SoAdmin><AdminUsuarios /></SoAdmin>} />
                 <Route path="automacoes" element={<Automacoes />} />
                 <Route path="automacoes/requisicao-material" element={<RequisicaoMaterial />} />
                 <Route path="sobre" element={<Sobre />} />
