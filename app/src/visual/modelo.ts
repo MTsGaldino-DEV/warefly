@@ -54,9 +54,12 @@ export const basesDoSupervisor = (s: Supervisor, grupos: Grupo[]): CodigoBase[] 
 // ---------------------------------------------------------------------------
 // Colaboradores e equipes.
 
-export type Colaborador = { matricula: string; nome: string; supervisor: Supervisor }
+export type Colaborador = { matricula: string; matriculaCemig?: string; nome: string; supervisor: Supervisor }
 
-export const colaborador = (matricula: string, lista: Colaborador[]) => lista.find((c) => c.matricula === matricula.replace(/\D/g, ''))
+export const colaborador = (matricula: string, lista: Colaborador[]) => {
+  const d = matricula.replace(/\D/g, '')
+  return lista.find((c) => c.matricula === d || c.matriculaCemig === d)
+}
 
 export const TIPOS_EQUIPE = ['Moto', 'Moto/Multifuncional'] as const
 export type TipoEquipe = (typeof TIPOS_EQUIPE)[number]
@@ -208,6 +211,26 @@ export function entregasPorDia(despachos: Despacho[], hoje = new Date()): { envi
 export function retiradasPorDia(retiradas: { local: string; data: string }[], hoje = new Date()): { no211: number[]; nasBases: number[] } {
   const de = (no211: boolean) => porDia(retiradas.filter((r) => (r.local === '211') === no211).map((r) => ({ dia: diaDe(r.data), qtd: 1 })), DIAS_SERIE, hoje)
   return { no211: de(true), nasBases: de(false) }
+}
+
+/** O que mais saiu num conjunto de documentos com itens, nos últimos `dias` dias (mais pedido primeiro). */
+export type TopMaterial = { codigo: string; material: string; unidade: string; qtd: number }
+export function topMateriais(
+  documentos: { data: string; itens: { codigo: string; material: string; unidade: string; qtd: number }[] }[],
+  dias = DIAS_SERIE,
+  hoje = new Date(),
+): TopMaterial[] {
+  const inicio = diasAtras(dias - 1, hoje)
+  const soma = new Map<string, TopMaterial>()
+  for (const d of documentos) {
+    if (diaDe(d.data) < inicio) continue
+    for (const i of d.itens) {
+      const atual = soma.get(i.codigo) ?? { codigo: i.codigo, material: i.material, unidade: i.unidade, qtd: 0 }
+      atual.qtd += i.qtd
+      soma.set(i.codigo, atual)
+    }
+  }
+  return [...soma.values()].sort((a, b) => b.qtd - a.qtd)
 }
 
 // ---------------------------------------------------------------------------
@@ -430,6 +453,10 @@ export type Retirada = {
   observacao?: string
   /** Foto ou PDF do termo assinado. Sem ele a retirada continua pendente na Saída de material. */
   guiaAssinada?: AnexoGuia
+  /** Estornada pelo supervisor/gestão/admin (lançamento errado): o saldo voltou, mas a linha fica no histórico. */
+  canceladoEm?: string
+  canceladoPorNome?: string
+  motivoCancelamento?: string
 }
 
 /** Termo ou guia assinada que volta para o sistema (bucket "guias"). */

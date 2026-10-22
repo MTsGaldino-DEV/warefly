@@ -10,7 +10,7 @@ import { JanelaDetalhe } from './Detalhes'
 import { GuiaImpressao, type DocumentoGuia } from './Guia'
 import { Mapa } from './Mapa'
 import { filaDoCargo, indicadores, RECURSOS, seriesIndicadores, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
-import { CartoesGraficos, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
+import { CartoesGraficos, CartoesSupervisor, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
 
 type AbaMenu = 'solicitacoes' | 'separacao' | 'despachos' | 'estoque' | 'reservas' | 'equipes' | 'divergencias'
 const MENU: { tipo: AbaMenu; rotulo: string }[] = [
@@ -220,7 +220,7 @@ function Inicio() {
           {!poderes.ehEquipe && (
             <>
               <PainelSaida despachos={ativos} retiradas={retiradas} equipes={equipes} filaSolicitacoes={fila.length} onAbrir={setJanela} onGuia={setGuia} onSolicitacoes={() => setGaveta({ tipo: 'solicitacoes' })} />
-              <CartoesGraficos />
+              {poderes.gestao || poderes.opera211 ? <CartoesGraficos /> : <CartoesSupervisor />}
             </>
           )}
           <AnimatePresence>

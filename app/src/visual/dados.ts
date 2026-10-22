@@ -89,6 +89,9 @@ export type SaidaLinha = {
   observacao: string | null
   saida_itens: { material_id: string; quantidade: number; materiais: MaterialLinha }[]
   guias_assinadas: GuiaLinha[]
+  cancelado_em: string | null
+  cancelado_por: string | null
+  motivo_cancelamento: string | null
 }
 /** Mínimo de um material num local (minimos_local). */
 export type MinimoLocalLinha = { almox_id: string; material_id: string; qtd: number; materiais: MaterialLinha }
@@ -107,7 +110,7 @@ export function montarKit(linhas: KitLinha[]): KitPorTipo {
 }
 
 export type EquipeLinha = { id: string; nome: string; frota: string | null; grupo_id: string | null; origem_id: string | null; codigo_zeus?: number | null; equipe_locais: { almox_id: string }[] }
-export type ColaboradorLinha = { id: string | null; nome: string | null; matricula: string | null; equipe_id: string | null; ativo: boolean | null }
+export type ColaboradorLinha = { id: string | null; nome: string | null; matricula: string | null; matricula_cemig: string | null; equipe_id: string | null; ativo: boolean | null }
 export type DivergenciaLinha = {
   remessa_item_id: string | null
   remessa_numero: number | null
@@ -364,6 +367,9 @@ export function montarRetiradas(linhas: SaidaLinha[], codigoDe: CodigoPorId, nom
       itens: s.saida_itens.map((i) => ({ materialId: i.material_id, material: i.materiais?.descricao ?? '', codigo: i.materiais?.codigo_sap ?? '', unidade: i.materiais?.unidade ?? '', qtd: Number(i.quantidade) })),
       observacao: s.observacao ?? undefined,
       guiaAssinada: guiaMaisRecente(s.guias_assinadas, nomes),
+      canceladoEm: s.cancelado_em ? dataHora(s.cancelado_em) : undefined,
+      canceladoPorNome: s.cancelado_por ? nomes.get(s.cancelado_por) : undefined,
+      motivoCancelamento: s.motivo_cancelamento ?? undefined,
     })
   }
   return lista.sort((a, b) => b.numero.localeCompare(a.numero))
@@ -374,7 +380,12 @@ export function montarColaboradores(linhas: ColaboradorLinha[], equipes: EquipeL
   const grupoDaEquipe = new Map(equipes.map((e) => [e.id, grupos.find((g) => g.id === e.grupo_id)?.nome ?? '—']))
   return linhas
     .filter((c) => c.matricula && c.ativo !== false)
-    .map((c) => ({ matricula: c.matricula as string, nome: c.nome ?? '', supervisor: (c.equipe_id && grupoDaEquipe.get(c.equipe_id)) || '—' }))
+    .map((c) => ({
+      matricula: c.matricula as string,
+      matriculaCemig: c.matricula_cemig || undefined,
+      nome: c.nome ?? '',
+      supervisor: (c.equipe_id && grupoDaEquipe.get(c.equipe_id)) || '—',
+    }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
 }
 

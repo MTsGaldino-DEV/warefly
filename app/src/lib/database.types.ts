@@ -1989,6 +1989,8 @@ export type Database = {
           encerrada_em: string | null
           enviado_em: string
           enviado_por: string
+          forcado_em: string | null
+          forcado_por: string | null
           foto_path: string | null
           id: string
           numero: number
@@ -2013,6 +2015,8 @@ export type Database = {
           encerrada_em?: string | null
           enviado_em?: string
           enviado_por: string
+          forcado_em?: string | null
+          forcado_por?: string | null
           foto_path?: string | null
           id?: string
           numero?: never
@@ -2037,6 +2041,8 @@ export type Database = {
           encerrada_em?: string | null
           enviado_em?: string
           enviado_por?: string
+          forcado_em?: string | null
+          forcado_por?: string | null
           foto_path?: string | null
           id?: string
           numero?: never
@@ -2333,12 +2339,15 @@ export type Database = {
       saidas: {
         Row: {
           almox_id: string
+          cancelado_em: string | null
+          cancelado_por: string | null
           codigo: string | null
           data_ocorrencia: string
           equipe_id: string | null
           id: string
           justificativa: string | null
           motivo: Database["public"]["Enums"]["motivo_saida"]
+          motivo_cancelamento: string | null
           numero: number
           observacao: string | null
           registrado_em: string
@@ -2349,12 +2358,15 @@ export type Database = {
         }
         Insert: {
           almox_id: string
+          cancelado_em?: string | null
+          cancelado_por?: string | null
           codigo?: string | null
           data_ocorrencia: string
           equipe_id?: string | null
           id?: string
           justificativa?: string | null
           motivo?: Database["public"]["Enums"]["motivo_saida"]
+          motivo_cancelamento?: string | null
           numero?: never
           observacao?: string | null
           registrado_em?: string
@@ -2365,12 +2377,15 @@ export type Database = {
         }
         Update: {
           almox_id?: string
+          cancelado_em?: string | null
+          cancelado_por?: string | null
           codigo?: string | null
           data_ocorrencia?: string
           equipe_id?: string | null
           id?: string
           justificativa?: string | null
           motivo?: Database["public"]["Enums"]["motivo_saida"]
+          motivo_cancelamento?: string | null
           numero?: never
           observacao?: string | null
           registrado_em?: string
@@ -3071,6 +3086,10 @@ export type Database = {
         Args: { p_motivo: string; p_pedido_id: string }
         Returns: undefined
       }
+      rpc_cancelar_retirada: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: undefined
+      }
       rpc_concluir_troca_senha: { Args: never; Returns: undefined }
       rpc_criar_despacho: {
         Args: {
@@ -3163,6 +3182,10 @@ export type Database = {
           p_veiculo?: string
         }
         Returns: string
+      }
+      rpc_forcar_recebimento_despacho: {
+        Args: { p_remessa_id: string }
+        Returns: undefined
       }
       rpc_importar_consumo_gdis: {
         Args: { p_linhas: Json; p_simular?: boolean }
@@ -3391,6 +3414,7 @@ export type Database = {
         | "saida"
         | "ajuste_inventario"
         | "ajuste_divergencia"
+        | "cancelamento"
       tipo_remessa:
         | "atendimento"
         | "externa"
@@ -3558,6 +3582,7 @@ export const Constants = {
         "saida",
         "ajuste_inventario",
         "ajuste_divergencia",
+        "cancelamento",
       ],
       tipo_remessa: [
         "atendimento",

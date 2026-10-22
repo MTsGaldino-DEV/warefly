@@ -103,6 +103,10 @@ export type Poderes = {
   veDivergencias: boolean
   /** Colaborador de equipe: só consulta o estoque das bases liberadas para a equipe. */
   ehEquipe: boolean
+  /** Locais onde é supervisor/responsável: estorna retirada lançada errada. Admin e gestora cobrem tudo. */
+  supervisiona: CodigoLocal[]
+  /** Administrador: força o recebimento de um despacho sem a base confirmar fisicamente. */
+  ehAdmin: boolean
 }
 
 export type DadosArmazem = {
@@ -157,7 +161,11 @@ type Contexto = DadosArmazem & {
   criarDespacho: (d: NovoDespacho) => Promise<Despacho | undefined>
   /** Supervisor e operador de base que podem levar material do balcão do 211 para a base. */
   portadoresDe: (base: CodigoBase) => Promise<Portador[]>
+  /** Admin confirma o despacho como recebido/conferido 100%, sem a base confirmar fisicamente. */
+  forcarRecebimentoDespacho: (d: Despacho) => Promise<void>
   registrarRetirada: (r: NovaRetirada) => Promise<Retirada | undefined>
+  /** Retirada lançada errada: supervisor/gestão/admin estornam (o saldo volta; quem estornou relança a certa). */
+  cancelarRetirada: (r: Retirada, motivo: string) => Promise<void>
   /** Grava (ou completa) os seriais de uma retirada ou de um despacho. */
   registrarSeriais: (tipo: 'saida' | 'remessa', id: string, itens: SeriaisDoItem[]) => Promise<void>
   /** Lança à mão o que a equipe aplicou (enquanto a automação do GDIS não traz). */
@@ -278,11 +286,11 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
           .or(`status.in.(em_transito,com_divergencia),enviado_em.gte.${desde}`),
         supabase
           .from('saidas')
-          .select(`id, numero, codigo, almox_id, registrado_em, registrado_por, equipe_id, retirado_por_nome, retirado_por_matricula, observacao, saida_itens(material_id, quantidade, ${MATERIAL}), ${GUIA}`)
+          .select(`id, numero, codigo, almox_id, registrado_em, registrado_por, equipe_id, retirado_por_nome, retirado_por_matricula, observacao, cancelado_em, cancelado_por, motivo_cancelamento, saida_itens(material_id, quantidade, ${MATERIAL}), ${GUIA}`)
           .not('equipe_id', 'is', null)
           .gte('registrado_em', desde),
         supabase.from('equipes').select('id, nome, frota, grupo_id, origem_id, codigo_zeus, equipe_locais(almox_id)').eq('ativa', true),
-        supabase.from('v_colaboradores').select('id, nome, matricula, equipe_id, ativo'),
+        supabase.from('v_colaboradores').select('id, nome, matricula, matricula_cemig, equipe_id, ativo'),
         supabase.from('v_divergencias_abertas').select('remessa_item_id, remessa_numero, remessa_codigo, destino_codigo, descricao, unidade, motivo_divergencia, diferenca, qtd_em_aberto, dias_em_aberto'),
         supabase.from('motivos_reducao').select('descricao, exige_texto, uso').eq('ativo', true).order('ordem'),
         supabase.from('v_usuarios').select('id, nome'),
@@ -378,6 +386,8 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       importaReservas: ehAdmin || ehGestora,
       veDivergencias: !soOperadorBase && !ehEquipe,
       ehEquipe,
+      supervisiona: ehAdmin || ehGestora ? ['211', ...todas] : supervisorBases,
+      ehAdmin,
     }
   }, [perfil, atribuicoes, idPorCodigo, ehAdmin, ehGestora, dados.basesDoOperador, dados.basesDaEquipe, dados.supervisionaGrupo, dados.grupos.length])
 
@@ -481,6 +491,14 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
     [idPorCodigo],
   )
 
+  const forcarRecebimentoDespacho = useCallback(
+    async (d: Despacho) => {
+      await rpc(supabase.rpc('rpc_forcar_recebimento_despacho', { p_remessa_id: d.id }))
+      await recarregar()
+    },
+    [recarregar],
+  )
+
   const registrarRetirada = useCallback(
     async (r: NovaRetirada) => {
       const almox = idPorCodigo.get(r.local)
@@ -499,6 +517,14 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       return (await recarregar())?.retiradas.find((x) => x.id === id)
     },
     [idPorCodigo, comSeriaisDepois, recarregar],
+  )
+
+  const cancelarRetirada = useCallback(
+    async (r: Retirada, motivo: string) => {
+      await rpc(supabase.rpc('rpc_cancelar_retirada', { p_id: r.id, p_motivo: motivo }))
+      await recarregar()
+    },
+    [recarregar],
   )
 
   const lancarAplicado = useCallback(
@@ -684,7 +710,9 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       cancelarSolicitacao,
       criarDespacho,
       portadoresDe,
+      forcarRecebimentoDespacho,
       registrarRetirada,
+      cancelarRetirada,
       registrarSeriais,
       lancarAplicado,
       seriaisTraceOne,
@@ -706,7 +734,7 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
       historicoDe,
       inventariosDe,
     }),
-    [dados, poderes, recarregar, criarSolicitacao, aprovarSolicitacao, despacharSolicitacao, devolverSolicitacao, cancelarSolicitacao, criarDespacho, portadoresDe, registrarRetirada, registrarSeriais, lancarAplicado, seriaisTraceOne, anexarGuia, linkDaGuia, definirOrigem, salvarEquipe, abrirContagem, salvarContagem, enviarContagem, aprovarContagem, devolverContagem, cancelarContagem, importarReservas, arquivarReserva, reativarReserva, anexarFotoDespacho, linksDasFotos, historicoDe, inventariosDe],
+    [dados, poderes, recarregar, criarSolicitacao, aprovarSolicitacao, despacharSolicitacao, devolverSolicitacao, cancelarSolicitacao, criarDespacho, portadoresDe, forcarRecebimentoDespacho, registrarRetirada, cancelarRetirada, registrarSeriais, lancarAplicado, seriaisTraceOne, anexarGuia, linkDaGuia, definirOrigem, salvarEquipe, abrirContagem, salvarContagem, enviarContagem, aprovarContagem, devolverContagem, cancelarContagem, importarReservas, arquivarReserva, reativarReserva, anexarFotoDespacho, linksDasFotos, historicoDe, inventariosDe],
   )
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

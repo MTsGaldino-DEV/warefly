@@ -16,6 +16,8 @@ import {
   diasAtras,
   emCaixas,
   entregasPorDia,
+  indicadores,
+  naFila,
   nivelDoItem,
   nivelDoLocal,
   nomeLocal,
@@ -23,6 +25,8 @@ import {
   retiradaPendente,
   retiradasPorDia,
   saldoReserva,
+  seriesIndicadores,
+  topMateriais,
   validarAnexo,
   docDaRetirada,
   type DocGuia,
@@ -32,12 +36,15 @@ import {
   type Colaborador,
   type Contagem,
   type Despacho,
+  type Divergencia,
   type Equipe,
   type Indicador,
+  type LinhaEstoque,
   type NivelItem,
   type Reserva,
   type Retirada,
   type Solicitacao,
+  type TopMaterial,
 } from './modelo'
 import type { DocumentoGuia } from './Guia'
 import { HistoricoDocumento } from './Historico'
@@ -604,9 +611,36 @@ function GraficoLinhas({ a, b, rotulo }: { a: number[]; b: number[]; rotulo: str
   )
 }
 
+/** O que mais saiu no período, escondido por padrão para não poluir o cartão. */
+function TopMateriais({ dados }: { dados: TopMaterial[] }) {
+  const [aberto, setAberto] = useState(false)
+  if (!dados.length) return null
+  return (
+    <div className="top-materiais">
+      <button type="button" className="link-concluidas" onClick={() => setAberto((a) => !a)}>
+        {aberto ? 'Ocultar' : 'Ver'} o que mais saiu nos últimos {DIAS_SERIE} dias
+      </button>
+      {aberto && (
+        <ul className="lista-separar" aria-label="Materiais que mais saíram no período">
+          {dados.slice(0, 8).map((m) => (
+            <li key={m.codigo}>
+              <span className="corta">{m.material}</span>
+              <strong className="num">
+                {m.qtd.toLocaleString('pt-BR')} <span className="sec">{m.unidade}</span>
+              </strong>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 /** Gráficos de baixo: cobertura (saldo e consumo de 90 dias), entregas às bases e retiradas no balcão nos últimos dias. */
 export function CartoesGraficos() {
   const { cobertura, despachos, retiradas } = useDados()
+  const topEntregas = topMateriais(despachos.filter((d) => d.saida).map((d) => ({ data: d.saida, itens: d.itens })))
+  const topBalcao = topMateriais(retiradas.map((r) => ({ data: r.data, itens: r.itens })))
   const temCobertura = cobertura.length > 0
   const media = temCobertura ? cobertura.reduce((t, p) => t + p.dias, 0) / cobertura.length : 0
   const boas = temCobertura ? Math.round((cobertura.filter((p) => p.dias >= COBERTURA_BOA).length / cobertura.length) * 100) : 0
@@ -644,7 +678,10 @@ export function CartoesGraficos() {
           </span>
         </div>
         {enviado || recebido ? (
-          <GraficoLinhas a={entregas.recebido} b={entregas.enviado} rotulo={`Itens enviados e recebidos por dia nos últimos ${DIAS_SERIE} dias`} />
+          <>
+            <GraficoLinhas a={entregas.recebido} b={entregas.enviado} rotulo={`Itens enviados e recebidos por dia nos últimos ${DIAS_SERIE} dias`} />
+            <TopMateriais dados={topEntregas} />
+          </>
         ) : (
           <p className="vazio-v2">Nenhuma entrega às bases nos últimos {DIAS_SERIE} dias.</p>
         )}
@@ -659,11 +696,87 @@ export function CartoesGraficos() {
           </span>
         </div>
         {recentes.length ? (
-          <GraficoLinhas a={balcao.no211} b={balcao.nasBases} rotulo={`Retiradas de equipe por dia nos últimos ${DIAS_SERIE} dias, no 211 e nas bases`} />
+          <>
+            <GraficoLinhas a={balcao.no211} b={balcao.nasBases} rotulo={`Retiradas de equipe por dia nos últimos ${DIAS_SERIE} dias, no 211 e nas bases`} />
+            <TopMateriais dados={topBalcao} />
+          </>
         ) : (
           <p className="vazio-v2">Nenhuma retirada de equipe nos últimos {DIAS_SERIE} dias.</p>
         )}
       </CartaoGrafico>
+    </motion.div>
+  )
+}
+
+/** Gráficos do supervisor e do operador de base: só as bases que operam, nada do 211 inteiro. */
+export function CartoesSupervisor() {
+  const { estoques, despachos, retiradas, solicitacoes, divergencias, poderes } = useDados()
+  const bases = poderes.bases
+
+  const linhasBase = bases.flatMap((b) => (estoques[b] ?? []).filter((l) => l.minimo > 0))
+  const abaixoMinimo = linhasBase.filter((l) => nivelDoItem(l) !== 'ok').sort((a, b) => a.saldo / a.minimo - b.saldo / b.minimo)
+  const pctAbaixo = linhasBase.length ? Math.round((abaixoMinimo.length / linhasBase.length) * 100) : 0
+
+  const retiradasBase = retiradas.filter((r) => bases.includes(r.local as CodigoBase))
+  const inicio = diasAtras(DIAS_SERIE - 1)
+  const recentes = retiradasBase.filter((r) => diaDe(r.data) >= inicio)
+  const topConsumo = topMateriais(recentes.map((r) => ({ data: r.data, itens: r.itens })))
+
+  const minhasSolic = solicitacoes.filter((s) => bases.includes(s.base))
+  const meusDespachos = despachos.filter((d) => bases.includes(d.base))
+  const minhasDivergencias: Divergencia[] = divergencias.filter((d) => bases.includes(d.base as CodigoBase))
+  const serie = seriesIndicadores(minhasSolic, meusDespachos, minhasDivergencias)
+  const lista = indicadores(minhasSolic.filter(naFila).length, meusDespachos.filter((d) => d.ativo && !d.recebidoPor).length, minhasDivergencias.length, serie).filter(
+    (k) => poderes.veDivergencias || k.id !== 'divergencias',
+  )
+
+  if (!bases.length) return null
+  return (
+    <motion.div className="cartoes-graficos" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, ...MOLA }}>
+      <CartaoGrafico
+        titulo="Saldo abaixo do mínimo"
+        valor={abaixoMinimo.length}
+        unidade="itens com mínimo definido"
+        rotulo="das suas bases, abaixo ou perto do mínimo"
+        pct={pctAbaixo}
+        tom={abaixoMinimo.length ? 'alerta' : 'ok'}
+        subindo={!abaixoMinimo.length}
+      >
+        {abaixoMinimo.length === 0 ? (
+          <p className="vazio-v2">Nada abaixo do mínimo nas suas bases.</p>
+        ) : (
+          <ul className="lista-separar" aria-label="Materiais abaixo do mínimo">
+            {abaixoMinimo.slice(0, 8).map((l: LinhaEstoque) => (
+              <li key={l.codigo}>
+                <span className="corta">{l.material}</span>
+                <strong className="num">
+                  {l.saldo.toLocaleString('pt-BR')} <span className="sec">/ mín. {l.minimo.toLocaleString('pt-BR')}</span>
+                </strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CartaoGrafico>
+      <CartaoGrafico
+        titulo="Mais retirado nas suas bases"
+        valor={recentes.length}
+        unidade={`retiradas em ${DIAS_SERIE} dias`}
+        rotulo="Com termo assinado"
+        pct={recentes.length ? Math.round((recentes.filter((r) => !retiradaPendente(r)).length / recentes.length) * 100) : 0}
+        tom="ok"
+      >
+        {recentes.length ? (
+          <TopMateriais dados={topConsumo} />
+        ) : (
+          <p className="vazio-v2">Nenhuma retirada nas suas bases nos últimos {DIAS_SERIE} dias.</p>
+        )}
+      </CartaoGrafico>
+      <section className="vidro cartao-grafico" aria-label="Acompanhamento das suas bases">
+        <div className="painel-cab">
+          <h2>Acompanhamento das suas bases</h2>
+        </div>
+        <Indicadores lista={lista} />
+      </section>
     </motion.div>
   )
 }

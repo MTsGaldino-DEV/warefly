@@ -390,15 +390,20 @@ type PropsGeral = {
 }
 
 function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBase }: PropsGeral) {
-  const { grupos, estoques, alertas, equipes, retiradas, despachos: todos, kit, aplicados } = useDados()
+  const { grupos, estoques, alertas, equipes, retiradas, despachos: todos, kit, aplicados, poderes } = useDados()
+  // Só a base liberada pra essa pessoa (poderes.locais) ganha quadrado; admin/gestora/operador do 211 veem tudo.
+  const gruposVisiveis = useMemo(() => {
+    const liberado = new Set(poderes.locais)
+    return grupos.map((g) => ({ ...g, bases: g.bases.filter((b) => liberado.has(b)) })).filter((g) => g.bases.length > 0)
+  }, [grupos, poderes.locais])
   // Só despacho que ainda não chegou vira caminhão na rua.
   const despachos = useMemo(() => todos.filter((d) => d.ativo && !d.recebidoPor), [todos])
   const ativos = useMemo(() => new Set(despachos.map((d) => d.base)), [despachos])
-  const [nos, setNos, aoMudarNos] = useNodesState<NoMapa>(nosPadrao(grupos))
+  const [nos, setNos, aoMudarNos] = useNodesState<NoMapa>(nosPadrao(gruposVisiveis))
   const { fitView } = useReactFlow()
 
   // Despacho novo acende a linha da base e põe o caminhão na rua, sem mexer nas posições arrastadas.
-  const arestas = useMemo(() => arestasPadrao(grupos, despachos, alertas), [grupos, despachos, alertas])
+  const arestas = useMemo(() => arestasPadrao(gruposVisiveis, despachos, alertas), [gruposVisiveis, despachos, alertas])
   const nosVisiveis = useMemo(
     () =>
       nos.map((n): NoMapa => {
@@ -422,9 +427,9 @@ function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBas
   }, [])
   const restaurar = useCallback(() => {
     apagarPosicoes()
-    setNos(nosPadrao(grupos))
+    setNos(nosPadrao(gruposVisiveis))
     window.setTimeout(() => void fitView({ duration: 600, padding: AJUSTE }), 50)
-  }, [setNos, fitView, grupos])
+  }, [setNos, fitView, gruposVisiveis])
 
   return (
     <ReactFlow<NoMapa, ArestaMapa>

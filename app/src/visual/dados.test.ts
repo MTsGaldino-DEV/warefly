@@ -209,6 +209,9 @@ describe('retiradas', () => {
     observacao: null,
     saida_itens: [{ material_id: 'm1', quantidade: 2, materiais: material('100', 'Fita') }],
     guias_assinadas: [],
+    cancelado_em: null,
+    cancelado_por: null,
+    motivo_cancelamento: null,
     ...extra,
   })
   it('número DSP-, local, equipe, matrícula e quem atendeu', () => {
@@ -238,11 +241,11 @@ describe('equipes e colaboradores', () => {
     { id: 'e2', nome: 'GV ELTON 1', frota: null, grupo_id: 'g-elton', origem_id: null, equipe_locais: locais('211', 'SMS') },
   ]
   const colaboradores: ColaboradorLinha[] = [
-    { id: 'c1', nome: 'Pessoa A', matricula: '52210', equipe_id: 'e1', ativo: true },
-    { id: 'c2', nome: 'Pessoa B', matricula: '49301', equipe_id: 'e2', ativo: true },
-    { id: 'c3', nome: 'Sem matrícula', matricula: null, equipe_id: 'e2', ativo: true },
-    { id: 'c4', nome: 'Inativa', matricula: '11111', equipe_id: null, ativo: false },
-    { id: 'c5', nome: 'Sem equipe', matricula: '22222', equipe_id: null, ativo: true },
+    { id: 'c1', nome: 'Pessoa A', matricula: '52210', matricula_cemig: null, equipe_id: 'e1', ativo: true },
+    { id: 'c2', nome: 'Pessoa B', matricula: '49301', matricula_cemig: null, equipe_id: 'e2', ativo: true },
+    { id: 'c3', nome: 'Sem matrícula', matricula: null, matricula_cemig: null, equipe_id: 'e2', ativo: true },
+    { id: 'c4', nome: 'Inativa', matricula: '11111', matricula_cemig: null, equipe_id: null, ativo: false },
+    { id: 'c5', nome: 'Sem equipe', matricula: '22222', matricula_cemig: null, equipe_id: null, ativo: true },
   ]
   it('equipe: código, tipo pelo grupo, supervisor, integrantes, bases liberadas, placa e origem', () => {
     const [g, m] = montarEquipes(equipes, GRUPOS, colaboradores, codigoDe)
