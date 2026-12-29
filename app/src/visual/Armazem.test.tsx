@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Armazem } from './Armazem'
+import { filaDoCargo } from './modelo'
 import { ctxDeTeste } from './sap/dadosDeTeste'
 
 vi.mock('./DadosArmazem', () => ({
@@ -54,11 +55,23 @@ describe('Início com as duas visões', () => {
     expect(motivo().value).toBe('saiu do GDIS')
   })
 
-  it('na SAP, o sino abre a transação de divergências', () => {
+  it('o sino conta cada solicitação da fila como uma notificação e abre a aba Solicitações', () => {
+    abrir()
+    const { solicitacoes, poderes } = ctxDeTeste()
+    const total = filaDoCargo(solicitacoes, poderes).length
+    expect(total).toBeGreaterThan(0)
+    const sino = screen.getByRole('button', { name: new RegExp(`^Notificações: ${total} `) })
+    expect(sino.textContent).toBe(String(total))
+    fireEvent.click(sino)
+    expect(screen.getByRole('button', { name: 'Solicitações' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByLabelText('campo da gaveta')).not.toBeNull()
+  })
+
+  it('na SAP, o sino abre a transação de solicitações', () => {
     localStorage.setItem('warefly:visao', 'sap')
     abrir()
-    fireEvent.click(screen.getByRole('button', { name: /^Avisos/ }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Divergências abertas')
+    fireEvent.click(screen.getByRole('button', { name: /^Notificações/ }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Solicitações de material')
     expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull()
   })
 })

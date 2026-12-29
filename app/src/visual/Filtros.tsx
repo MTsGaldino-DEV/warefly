@@ -1,15 +1,15 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react'
 
 /** Peças de filtro reutilizadas nas janelas grandes: busca por palavra, seleção múltipla, ordenação e chave liga/desliga. */
 
-export function Busca({ valor, onMudar, placeholder, rotulo }: { valor: string; onMudar: (v: string) => void; placeholder: string; rotulo: string }) {
+export function Busca({ valor, onMudar, placeholder, rotulo, campo }: { valor: string; onMudar: (v: string) => void; placeholder: string; rotulo: string; campo?: InputHTMLAttributes<HTMLInputElement> }) {
   return (
     <label className="busca-v2">
       <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M11 17a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM20 20l-4.5-4.5" />
       </svg>
-      <input type="search" placeholder={placeholder} value={valor} onChange={(e) => onMudar(e.target.value)} aria-label={rotulo} />
+      <input type="search" placeholder={placeholder} value={valor} onChange={(e) => onMudar(e.target.value)} aria-label={rotulo} {...campo} />
     </label>
   )
 }

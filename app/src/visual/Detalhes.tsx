@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useDragControls, useMotionValue } from 'motion
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ColaboradorBusca } from '../components/ColaboradorBusca'
+import { SeletorMaterial } from './SeletorMaterial'
 import { mensagemErro } from '../lib/erros'
 import { useDados, type Analise, type NovaRetirada, type NovoDespacho, type Portador, type SeriaisDoItem } from './DadosArmazem'
 import { decisaoDe } from './dados'
@@ -148,6 +149,7 @@ export function JanelaDetalhe({ conteudo, onFechar, palco, ...resto }: Props) {
       if (e.key !== 'Escape' || document.body.classList.contains('com-guia')) return
       // Com a lista suspensa aberta, o Esc fecha só ela.
       if (e.target instanceof HTMLOptionElement) return
+      if (e.target instanceof HTMLElement && e.target.getAttribute('role') === 'combobox' && e.target.getAttribute('aria-expanded') === 'true') return
       e.stopImmediatePropagation()
       onFechar()
     }
@@ -1702,12 +1704,9 @@ function EditorItens({
   const catalogo = useCatalogo(local)
   const { estoques } = useDados()
   const naDestino = new Map((destino ? (estoques[destino] ?? []) : []).map((l) => [l.codigo, l]))
-  const [busca, setBusca] = useState('')
   const [codigoLido, setCodigoLido] = useState('')
   const [aviso, setAviso] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null)
   const leitor = useRef<HTMLInputElement>(null)
-  const termo = busca.trim().toLowerCase()
-  const sugestoes = termo ? catalogo.filter((m) => `${m.material} ${m.codigo}`.toLowerCase().includes(termo)).slice(0, 6) : []
   const temSerializado = linhas.some((l) => catalogo.find((m) => m.codigo === l.codigo)?.serializado)
 
   function lerSerial(codigo: string, serial: string) {
@@ -1722,7 +1721,6 @@ function EditorItens({
 
   function adicionar(codigo: string) {
     setLinhas((ls) => (ls.some((l) => l.codigo === codigo) ? ls : [...ls, { codigo, qtd: 0, seriais: [] }]))
-    setBusca('')
     if (catalogo.find((m) => m.codigo === codigo)?.serializado) window.setTimeout(() => leitor.current?.focus(), 50)
   }
 
@@ -1758,26 +1756,11 @@ function EditorItens({
   return (
     <div className="editor-itens">
       <div className="barra-filtros">
-        <div className="seletor-material">
-          <Busca valor={busca} onMudar={setBusca} placeholder="Adicionar material: digite nome ou código" rotulo={`Buscar material no estoque de ${nomeLocal(local)}`} />
-          <AnimatePresence>
-            {sugestoes.length > 0 && (
-              <motion.ul className="sugestoes vidro" role="listbox" aria-label="Materiais encontrados" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-                {sugestoes.map((m) => (
-                  <li key={m.codigo}>
-                    <button type="button" role="option" aria-selected={false} onClick={() => adicionar(m.codigo)}>
-                      <span className="corta">{m.material}</span>
-                      <span className="mono sec">{m.codigo}</span>
-                      <span className="sec">
-                        {m.saldo.toLocaleString('pt-BR')} {m.unidade}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </motion.ul>
-            )}
-          </AnimatePresence>
-        </div>
+        <SeletorMaterial
+          rotulo={`Buscar material no estoque de ${nomeLocal(local)}`}
+          opcoes={catalogo.map((m) => ({ codigo: m.codigo, material: m.material, unidade: m.unidade, detalhe: `${m.saldo.toLocaleString('pt-BR')} ${m.unidade}` }))}
+          onEscolher={adicionar}
+        />
         {RECURSOS.seriais && (
           <label className="busca-v2 leitor">
             <Icone nome="leitor" />
@@ -2231,7 +2214,7 @@ function IdentidadeRetirada({
   const navegar = useNavigate()
   // Liberar base e cadastrar equipe são da gestão do almoxarifado.
   const gestao = useDados().poderes.gestao
-  if (digitos.length < 4) return <p className="nota-v2">Digite a matrícula: aparecem o nome, a supervisão e a equipe da pessoa.</p>
+  if (digitos.length < 4) return <p className="nota-v2">Escolha a pessoa na lista: aparecem o nome, a supervisão e a equipe dela.</p>
   if (!pessoa) return <p className="erro-v2">Matrícula {digitos} não está na lista de colaboradores. Confira o número.</p>
   return (
     <motion.div className={`identidade${equipe && !liberado ? ' bloqueada' : ''}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={MOLA}>

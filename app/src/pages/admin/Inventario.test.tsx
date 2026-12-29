@@ -30,6 +30,7 @@ vi.mock('../../auth/CatalogoContext', () => ({
     material: (id: string) => (id === 'm1' ? MATERIAL : undefined),
     unidades: [{ codigo: 'PC', descricao: 'Peça', aceita_fracao: false }],
     aceitaFracao: () => false,
+    materiais: [MATERIAL],
     buscar: (termo: string) => (termo ? [MATERIAL] : []),
     carregando: false,
     recarregar,

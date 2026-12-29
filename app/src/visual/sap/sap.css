@@ -75,7 +75,7 @@
 .armazem.modo-sap .pilula-visao .pilula-fundo { background: var(--cor-marca); }
 .armazem.modo-sap .pilula-visao .pilula[aria-pressed='true'] { color: var(--superficie-elevada); font-weight: var(--peso-forte); }
 .armazem.modo-sap .botao-quadrado { width: 26px; height: 26px; border-color: var(--borda-forte); border-radius: 0; background: var(--superficie-elevada); box-shadow: none; }
-.armazem.modo-sap .botao-quadrado .bolinha { top: 4px; right: 5px; }
+.armazem.modo-sap .botao-quadrado .contador { min-width: 14px; height: 14px; font-size: 9.5px; }
 .armazem.modo-sap :is(.menu-conta, .menu-conta .botao-v2) { border-radius: 0; }
 
 @media (max-width: 800px) {

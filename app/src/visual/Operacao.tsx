@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useCatalogo as useCatalogoGeral } from '../auth/CatalogoContext'
 import { mensagemErro } from '../lib/erros'
@@ -10,42 +10,24 @@ import { Busca } from './Filtros'
 import { HistoricoDocumento } from './Historico'
 import { Bloco, Cab, MensagemErro } from './Moldura'
 import { nomeLocal, type CodigoBase, type CodigoLocal } from './modelo'
+import { SeletorMaterial } from './SeletorMaterial'
 import { Contador, Icone, type ConteudoJanela } from './Paineis'
 
 type MaterialEscolhido = { materialId: string; codigo: string; material: string; unidade: string }
 
 /** Busca no catálogo de materiais ativos; escolher adiciona à lista. */
 function BuscaMaterial({ onEscolher, ignorar, rotulo }: { onEscolher: (m: MaterialEscolhido) => void; ignorar: Set<string>; rotulo: string }) {
-  const { buscar } = useCatalogoGeral()
-  const [termo, setTermo] = useState('')
-  const sugestoes = termo.trim() ? buscar(termo, 8).filter((m) => !ignorar.has(m.id)).slice(0, 6) : []
+  const { materiais } = useCatalogoGeral()
+  const disponiveis = materiais.filter((m) => m.ativo && !ignorar.has(m.id))
   return (
-    <div className="seletor-material">
-      <Busca valor={termo} onMudar={setTermo} placeholder="Adicionar material: digite nome ou código" rotulo={rotulo} />
-      <AnimatePresence>
-        {sugestoes.length > 0 && (
-          <motion.ul className="sugestoes vidro" role="listbox" aria-label="Materiais encontrados" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-            {sugestoes.map((m) => (
-              <li key={m.id}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  onClick={() => {
-                    onEscolher({ materialId: m.id, codigo: m.codigo_sap, material: m.descricao, unidade: m.unidade })
-                    setTermo('')
-                  }}
-                >
-                  <span className="corta">{m.descricao}</span>
-                  <span className="mono sec">{m.codigo_sap}</span>
-                  <span className="sec">{m.unidade}</span>
-                </button>
-              </li>
-            ))}
-          </motion.ul>
-        )}
-      </AnimatePresence>
-    </div>
+    <SeletorMaterial
+      rotulo={rotulo}
+      opcoes={disponiveis.map((m) => ({ codigo: m.codigo_sap, material: m.descricao, unidade: m.unidade }))}
+      onEscolher={(codigo) => {
+        const m = disponiveis.find((x) => x.codigo_sap === codigo)
+        if (m) onEscolher({ materialId: m.id, codigo: m.codigo_sap, material: m.descricao, unidade: m.unidade })
+      }}
+    />
   )
 }
 
