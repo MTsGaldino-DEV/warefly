@@ -67,6 +67,16 @@ describe('Início com as duas visões', () => {
     expect(screen.queryByLabelText('campo da gaveta')).not.toBeNull()
   })
 
+  it('o menu do topo mostra em Solicitações quantas estão pendentes', () => {
+    abrir()
+    const { solicitacoes, poderes } = ctxDeTeste()
+    const total = filaDoCargo(solicitacoes, poderes).length
+    const item = screen.getByRole('button', { name: 'Solicitações' })
+    expect(item.textContent).toBe(`Solicitações${total}`)
+    expect(item.title).toBe(`${total} solicitações pendentes`)
+    expect(screen.getByRole('button', { name: 'Despachos' }).textContent).toBe('Despachos')
+  })
+
   it('na SAP, o sino abre a transação de solicitações', () => {
     localStorage.setItem('warefly:visao', 'sap')
     abrir()

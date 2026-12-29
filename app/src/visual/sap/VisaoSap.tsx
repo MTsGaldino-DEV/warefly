@@ -7,6 +7,7 @@ import { baixar } from '../../lib/baixar'
 import { hojeISO } from '../../lib/formato'
 import { useDados } from '../DadosArmazem'
 import type { DocumentoGuia } from '../Guia'
+import { tituloPendentes } from '../menu'
 import { filaDoCargo } from '../modelo'
 import { Icone } from '../Paineis'
 import { GradeAlv } from './GradeAlv'
@@ -156,7 +157,7 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
                 key={t.codigo}
                 type="button"
                 aria-current={t.codigo === codigo ? 'page' : undefined}
-                title={avisar ? `${pendentes} ${pendentes === 1 ? 'solicitação pendente' : 'solicitações pendentes'}` : undefined}
+                title={avisar ? tituloPendentes(pendentes) : undefined}
                 onClick={() => abrir(t.codigo)}
               >
                 {t.nome}
