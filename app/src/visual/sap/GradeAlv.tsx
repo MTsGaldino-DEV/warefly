@@ -40,7 +40,7 @@ export function GradeAlv({ rotulo, colunas, linhas, ordem, onOrdenar, marcada, o
           {colunas.map((c) => {
             const sentido = ordem?.coluna === c.id ? ordem.sentido : 0
             return (
-              <th key={c.id} scope="col" className={classeDe(c)} aria-sort={sentido === 1 ? 'ascending' : sentido === -1 ? 'descending' : 'none'}>
+              <th key={c.id} scope="col" className={c.num ? 'num' : undefined} aria-sort={sentido === 1 ? 'ascending' : sentido === -1 ? 'descending' : 'none'}>
                 <button type="button" onClick={() => onOrdenar(c.id)}>
                   {c.titulo}
                   <span aria-hidden="true">{sentido === 1 ? ' ▲' : sentido === -1 ? ' ▼' : ''}</span>

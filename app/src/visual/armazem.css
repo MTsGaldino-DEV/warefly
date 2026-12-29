@@ -127,6 +127,8 @@
   background: var(--superficie-painel);
 }
 .pilula-visao :is(.pilula, .pilula-fundo) { border-radius: var(--raio-pilula); }
+/* `.pilula span` é mais forte que `.pilula-fundo`; sem isto o fundo da opção ligada fica com largura zero. */
+.pilula-visao .pilula-fundo { position: absolute; }
 .conta-v2 { position: relative; }
 .menu-conta {
   position: absolute;

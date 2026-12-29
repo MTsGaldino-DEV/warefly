@@ -1,6 +1,8 @@
 /* Visão no estilo SAP GUI clássico: cantos retos, controles compactos, muitas linhas na tela. */
 .sap { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--superficie); border-top: 1px solid var(--borda-forte); font-size: var(--tam-tabela); }
 .sap :is(button, input, select) { font: inherit; color: inherit; border: 1px solid var(--borda-forte); border-radius: 0; background: var(--superficie-elevada); padding: var(--esp-1) var(--esp-4); }
+/* O estilo global estica o campo e o deixa alto; aqui ele é compacto. */
+.sap :is(input, select) { width: auto; min-height: 0; }
 .sap button { cursor: pointer; }
 .sap button:disabled { cursor: default; opacity: 0.5; }
 .sap :is(button, input, select, tr):focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
