@@ -146,6 +146,8 @@ export function JanelaDetalhe({ conteudo, onFechar, palco, ...resto }: Props) {
     // Fase de captura: o Esc fecha só a janela, sem fechar a gaveta atrás. Com a guia aberta, o Esc é dela.
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.body.classList.contains('com-guia')) return
+      // Com a lista suspensa aberta, o Esc fecha só ela.
+      if (e.target instanceof HTMLOptionElement) return
       e.stopImmediatePropagation()
       onFechar()
     }
@@ -2717,9 +2719,7 @@ function SeriaisDoDocumento({ tipo, id, itens, pode }: { tipo: 'saida' | 'remess
   }
   return (
     <section className="secao-janela" aria-label="Seriais de medidor">
-      <h3>
-        Seriais de medidor <span className="sec">· vão para a planilha do TraceOne</span>
-      </h3>
+      <h3>Seriais de medidor</h3>
       <ul className="lista-separar">
         {faltando.map((i) => {
           const ja = i.seriais?.length ?? 0

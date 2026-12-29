@@ -22,6 +22,21 @@
 -- =====================================================================
 begin;
 
+do $$
+declare
+  v_admin uuid;
+begin
+  select id into v_admin
+    from public.perfis
+   where papel = 'admin' and ativo and not deve_trocar_senha
+   limit 1;
+  if v_admin is null then
+    raise exception 'Nenhum admin ativo (sem troca de senha pendente) encontrado em perfis.';
+  end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
+end $$;
+
+
 -- ---------------------------------------------------------------------
 -- 1. Cadastra os materiais que ainda não existem no catálogo
 -- ---------------------------------------------------------------------

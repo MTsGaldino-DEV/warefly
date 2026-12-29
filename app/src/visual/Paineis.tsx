@@ -2,8 +2,6 @@ import { animate, AnimatePresence, motion, useMotionValue, useTransform } from '
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { mensagemErro } from '../lib/erros'
-import { baixarPlanilha } from '../lib/planilha'
-import { linhasTraceOne, nomeArquivoTraceOne, semMatricula } from '../lib/traceone'
 import { useDados } from './DadosArmazem'
 import {
   atendimento,
@@ -951,7 +949,8 @@ export function Gaveta({ conteudo, onFechar, ...acoes }: { conteudo: ConteudoGav
     if (!conteudo) return
     const tecla = (e: KeyboardEvent) => {
       // Com a guia de impressão aberta, o Esc é dela.
-      if (e.key === 'Escape' && !document.body.classList.contains('com-guia')) onFechar()
+      // Com a lista suspensa aberta, o Esc fecha só ela.
+      if (e.key === 'Escape' && !(e.target instanceof HTMLOptionElement) && !document.body.classList.contains('com-guia')) onFechar()
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
@@ -1127,7 +1126,6 @@ function ConteudoDaGaveta({ conteudo, onAbrir, onAmpliar, onImprimirGuia, solici
     case 'despachos':
       return (
         <>
-          {(poderes.opera211 || poderes.gestao) && <ExportarTraceOne />}
           <section className="grupo-lista">
             <h3>Para bases</h3>
             <div className="lista-simples">
@@ -1522,71 +1520,6 @@ function ArquivarReserva({ r }: { r: Reserva }) {
       {erro && (
         <p className="erro-v2" role="alert">
           {erro}
-        </p>
-      )}
-    </section>
-  )
-}
-
-/** Planilha dos medidores que saíram, no formato que o TraceOne importa (adicionar, reatribuir, devolver). */
-function ExportarTraceOne() {
-  const { seriaisTraceOne } = useDados()
-  const [aberto, setAberto] = useState(false)
-  const [de, setDe] = useState(() => diasAtras(30))
-  const [ate, setAte] = useState(() => diasAtras(0))
-  const [aviso, setAviso] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null)
-  const [gerando, setGerando] = useState(false)
-  async function gerar() {
-    if (!de || !ate || de > ate) return setAviso({ tom: 'erro', texto: 'Escolha o período: a data inicial não pode passar da final.' })
-    setGerando(true)
-    setAviso(null)
-    try {
-      const lista = await seriaisTraceOne(de, ate)
-      if (!lista.length) return setAviso({ tom: 'erro', texto: 'Nenhum medidor com serial saiu nesse período.' })
-      baixarPlanilha(nomeArquivoTraceOne(de, ate), linhasTraceOne(lista))
-      const falta = semMatricula(lista).length
-      setAviso({
-        tom: falta ? 'erro' : 'ok',
-        texto: `${lista.length} ${lista.length === 1 ? 'serial' : 'seriais'} na planilha.${falta ? ` ${falta} sem matrícula de quem recebeu: complete antes de importar no TraceOne.` : ''}`,
-      })
-    } catch (e) {
-      setAviso({ tom: 'erro', texto: mensagemErro(e) })
-    } finally {
-      setGerando(false)
-    }
-  }
-  if (!aberto)
-    return (
-      <button type="button" className="botao-v2 claro baixo" onClick={() => setAberto(true)}>
-        <span className="botao-v2-texto">
-          <Icone nome="documento" /> Planilha de medidores para o TraceOne
-        </span>
-      </button>
-    )
-  return (
-    <section className="secao-janela" aria-label="Planilha de medidores para o TraceOne">
-      <p className="nota-v2">Uma linha por serial: Material (SAP), N° de série, matrícula de quem recebeu e data de atribuição. Retiradas e despachos do período.</p>
-      <div className="dupla-botoes">
-        <label className="campo-bloco">
-          <span>De</span>
-          <input className="campo-texto" type="date" value={de} onChange={(e) => setDe(e.target.value)} />
-        </label>
-        <label className="campo-bloco">
-          <span>Até</span>
-          <input className="campo-texto" type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
-        </label>
-      </div>
-      <div className="dupla-botoes">
-        <button type="button" className="botao-v2 baixo" onClick={() => void gerar()} disabled={gerando}>
-          {gerando ? 'Gerando…' : 'Baixar planilha'}
-        </button>
-        <button type="button" className="botao-v2 claro baixo" onClick={() => setAberto(false)}>
-          Fechar
-        </button>
-      </div>
-      {aviso && (
-        <p className={aviso.tom === 'erro' ? 'erro-v2' : 'ok-v2'} role="status">
-          {aviso.texto}
         </p>
       )}
     </section>
