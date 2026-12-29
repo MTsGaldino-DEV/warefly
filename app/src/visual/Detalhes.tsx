@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useDragControls, useMotionValue } from 'motion/react'
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ColaboradorBusca } from '../components/ColaboradorBusca'
 import { mensagemErro } from '../lib/erros'
 import { useDados, type Analise, type NovaRetirada, type NovoDespacho, type Portador, type SeriaisDoItem } from './DadosArmazem'
 import { decisaoDe } from './dados'
@@ -145,6 +146,8 @@ export function JanelaDetalhe({ conteudo, onFechar, palco, ...resto }: Props) {
     // Fase de captura: o Esc fecha só a janela, sem fechar a gaveta atrás. Com a guia aberta, o Esc é dela.
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.body.classList.contains('com-guia')) return
+      // Com a lista suspensa aberta, o Esc fecha só ela.
+      if (e.target instanceof HTMLOptionElement) return
       e.stopImmediatePropagation()
       onFechar()
     }
@@ -648,8 +651,22 @@ function JanelaAnalise({ s, despachos, onGerar, onGuia, onAbrir, onFechar }: Aco
 // Despacho para base: o que leva, por quem, para onde, quem recebeu
 
 function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho }) {
-  const { solicitacoes, poderes } = useDados()
+  const { solicitacoes, poderes, forcarRecebimentoDespacho } = useDados()
   const solicitacao = solicitacoes.find((s) => s.numero === d.solicitacao)
+  const [forcando, setForcando] = useState(false)
+  const [erroForcar, setErroForcar] = useState<string | null>(null)
+
+  async function forcar() {
+    setForcando(true)
+    setErroForcar(null)
+    try {
+      await forcarRecebimentoDespacho(d)
+    } catch (e) {
+      setErroForcar(mensagemErro(e))
+    } finally {
+      setForcando(false)
+    }
+  }
   const etapas: { titulo: string; texto: string; estado: 'feito' | 'atual' | 'pendente' | 'alerta' }[] = d.portador
     ? [
         { titulo: 'Retirado no balcão', texto: `${d.saida} · ${d.portador} levou`, estado: 'feito' },
@@ -742,7 +759,15 @@ function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho 
               <Icone nome="imprimir" /> Imprimir guia
             </span>
           </button>
+          {poderes.ehAdmin && !d.portador && !d.recebidoPor && (
+            <button type="button" className="botao-v2 claro" onClick={() => void forcar()} disabled={forcando}>
+              <span className="botao-v2-texto">
+                <Icone nome="check" /> {forcando ? 'Confirmando…' : 'Confirmar recebido e conferido (sem a base)'}
+              </span>
+            </button>
+          )}
         </div>
+        <MensagemErro erro={erroForcar} />
       </div>
     </>
   )
@@ -752,10 +777,29 @@ function JanelaDespacho({ d, onGuia, onAbrir, onFechar }: Acoes & { d: Despacho 
 // Retirada no balcão
 
 function JanelaRetirada({ r, equipes, retiradas, onGuia, onAbrir, onFechar }: Acoes & { r: Retirada }) {
-  const { colaboradores, poderes } = useDados()
+  const { colaboradores, poderes, cancelarRetirada } = useDados()
   const daMesmaMatricula = retiradasDaMatricula(retiradas, r.retiradoPor).length
   const pessoa = colaborador(r.retiradoPor, colaboradores)
   const equipe = equipes.find((e) => e.id === r.equipe)
+  const podeEstornar = poderes.supervisiona.includes(r.local) && !r.canceladoEm
+  const [estornando, setEstornando] = useState(false)
+  const [motivoEstorno, setMotivoEstorno] = useState('')
+  const [erroEstorno, setErroEstorno] = useState<string | null>(null)
+  const [gravandoEstorno, setGravandoEstorno] = useState(false)
+
+  async function estornar() {
+    if (!motivoEstorno.trim()) return setErroEstorno('Escreva o que saiu errado, para ficar no histórico.')
+    setGravandoEstorno(true)
+    try {
+      await cancelarRetirada(r, motivoEstorno.trim())
+      setEstornando(false)
+    } catch (e) {
+      setErroEstorno(mensagemErro(e))
+    } finally {
+      setGravandoEstorno(false)
+    }
+  }
+
   return (
     <>
       <Cab
@@ -764,12 +808,18 @@ function JanelaRetirada({ r, equipes, retiradas, onGuia, onAbrir, onFechar }: Ac
         subtitulo={`Retirada em ${r.local === '211' ? '211 Geral' : nomeLocal(r.local)} · ${r.data}`}
         selo={
           <>
-            <span className="selo neutro">{equipe?.codigo ?? 'Sem equipe'}</span> {retiradaPendente(r) ? <span className="selo atencao">Falta guia assinada</span> : <span className="selo">Concluída</span>}
+            <span className="selo neutro">{equipe?.codigo ?? 'Sem equipe'}</span>{' '}
+            {r.canceladoEm ? <span className="selo atencao">Estornada</span> : retiradaPendente(r) ? <span className="selo atencao">Falta guia assinada</span> : <span className="selo">Concluída</span>}
           </>
         }
         onFechar={onFechar}
       />
       <div className="janela-corpo">
+        {r.canceladoEm && (
+          <p className="nota-v2">
+            Estornada em {r.canceladoEm}{r.canceladoPorNome ? ` por ${r.canceladoPorNome}` : ''}: {r.motivoCancelamento}
+          </p>
+        )}
         <div className="blocos-numero">
           <Bloco rotulo={r.retiradoPor ? `retirou · mat. ${r.retiradoPor}` : 'retirou'}>{pessoa?.nome ?? r.retiradoPorNome ?? r.retiradoPor}</Bloco>
           <Bloco rotulo="supervisão">{pessoa?.supervisor ?? equipe?.supervisor ?? '—'}</Bloco>
@@ -827,7 +877,40 @@ function JanelaRetirada({ r, equipes, retiradas, onGuia, onAbrir, onFechar }: Ac
               <Icone nome="imprimir" /> Imprimir termo para assinatura
             </span>
           </button>
+          {podeEstornar && !estornando && (
+            <button type="button" className="botao-v2 claro" onClick={() => setEstornando(true)}>
+              <span className="botao-v2-texto">
+                <Icone nome="lixo" /> Estornar (lançamento errado)
+              </span>
+            </button>
+          )}
         </div>
+        {estornando && (
+          <div className="cartao-v2 pilha">
+            <label className="campo-bloco">
+              <span>O que saiu errado?</span>
+              <textarea
+                rows={2}
+                value={motivoEstorno}
+                onChange={(e) => {
+                  setMotivoEstorno(e.target.value)
+                  setErroEstorno(null)
+                }}
+                placeholder="Ex.: material trocado, quantidade errada"
+                autoFocus
+              />
+            </label>
+            <MensagemErro erro={erroEstorno} />
+            <div className="acoes">
+              <button type="button" className="botao-v2 claro" onClick={() => setEstornando(false)} disabled={gravandoEstorno}>
+                Cancelar
+              </button>
+              <button type="button" className="botao-v2" onClick={() => void estornar()} disabled={gravandoEstorno}>
+                {gravandoEstorno ? 'Estornando…' : 'Confirmar estorno'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </>
   )
@@ -2054,20 +2137,15 @@ function JanelaNovaRetirada({ despachos, retiradas, equipes, responsavel, onCria
       <div className="janela-corpo duas-colunas">
         <div className="janela-principal">
           <div className="grade-campos">
-            <label className="campo-bloco">
-              <span>Matrícula de quem retira</span>
-              <input
-                className="campo-texto grande"
-                inputMode="numeric"
-                value={mat}
-                onChange={(e) => {
-                  setMat(e.target.value)
-                  setErro(null)
-                }}
-                placeholder="Ex.: 52210"
-                autoFocus
-              />
-            </label>
+            <ColaboradorBusca
+              colaboradores={colaboradores}
+              value={mat}
+              onChange={(v) => {
+                setMat(v)
+                setErro(null)
+              }}
+              autoFocus
+            />
             <label className="campo-bloco">
               <span>Onde está retirando</span>
               <select
@@ -2641,9 +2719,7 @@ function SeriaisDoDocumento({ tipo, id, itens, pode }: { tipo: 'saida' | 'remess
   }
   return (
     <section className="secao-janela" aria-label="Seriais de medidor">
-      <h3>
-        Seriais de medidor <span className="sec">· vão para a planilha do TraceOne</span>
-      </h3>
+      <h3>Seriais de medidor</h3>
       <ul className="lista-separar">
         {faltando.map((i) => {
           const ja = i.seriais?.length ?? 0
