@@ -9,19 +9,9 @@ import { DadosArmazemProvider, useDados, type Analise, type NovaRetirada, type N
 import { JanelaDetalhe } from './Detalhes'
 import { GuiaImpressao, type DocumentoGuia } from './Guia'
 import { Mapa } from './Mapa'
-import { filaDoCargo, indicadores, RECURSOS, seriesIndicadores, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
+import { menuDoCargo, type AbaMenu } from './menu'
+import { filaDoCargo, indicadores, seriesIndicadores, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
 import { CartoesGraficos, CartoesSupervisor, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
-
-type AbaMenu = 'solicitacoes' | 'separacao' | 'despachos' | 'estoque' | 'reservas' | 'equipes' | 'divergencias'
-const MENU: { tipo: AbaMenu; rotulo: string }[] = [
-  { tipo: 'solicitacoes', rotulo: 'Solicitações' },
-  { tipo: 'separacao', rotulo: 'Separação' },
-  { tipo: 'despachos', rotulo: 'Despachos' },
-  { tipo: 'estoque', rotulo: 'Estoque' },
-  ...(RECURSOS.reservas ? [{ tipo: 'reservas' as const, rotulo: 'Reservas' }] : []),
-  { tipo: 'equipes', rotulo: 'Equipes' },
-  { tipo: 'divergencias', rotulo: 'Divergências' },
-]
 
 /** Aba do menu que fica marcada para cada conteúdo da gaveta. */
 function abaDe(c: ConteudoGaveta | null): AbaMenu | null {
@@ -49,15 +39,7 @@ function Inicio() {
   const { perfil, rotuloPerfil, sair, ehAdmin, ehGestora } = useSessao()
   const dados = useDados()
   const { despachos, retiradas, equipes, solicitacoes, divergencias, grupos, poderes } = dados
-  // Equipe só consulta o estoque. Reservas: operador do 211, gestão, admin. Separação: quem opera o 211.
-  // Divergências: o operador de base não vê.
-  const menu = MENU.filter((m) => {
-    if (poderes.ehEquipe) return m.tipo === 'estoque'
-    if (m.tipo === 'reservas') return poderes.veReservas
-    if (m.tipo === 'separacao') return poderes.opera211
-    if (m.tipo === 'divergencias') return poderes.veDivergencias
-    return true
-  })
+  const menu = menuDoCargo(poderes)
   const navegar = useNavigate()
   const [gaveta, setGaveta] = useState<ConteudoGaveta | null>(null)
   // Sub-base aberta no mapa (mostra as equipes com origem nela); null = mapa geral.
