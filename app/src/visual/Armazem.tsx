@@ -9,19 +9,14 @@ import { DadosArmazemProvider, useDados, type Analise, type NovaRetirada, type N
 import { JanelaDetalhe } from './Detalhes'
 import { GuiaImpressao, type DocumentoGuia } from './Guia'
 import { Mapa } from './Mapa'
-import { filaDoCargo, indicadores, RECURSOS, seriesIndicadores, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
-import { CartoesGraficos, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
-
-type AbaMenu = 'solicitacoes' | 'separacao' | 'despachos' | 'estoque' | 'reservas' | 'equipes' | 'divergencias'
-const MENU: { tipo: AbaMenu; rotulo: string }[] = [
-  { tipo: 'solicitacoes', rotulo: 'Solicitações' },
-  { tipo: 'separacao', rotulo: 'Separação' },
-  { tipo: 'despachos', rotulo: 'Despachos' },
-  { tipo: 'estoque', rotulo: 'Estoque' },
-  ...(RECURSOS.reservas ? [{ tipo: 'reservas' as const, rotulo: 'Reservas' }] : []),
-  { tipo: 'equipes', rotulo: 'Equipes' },
-  { tipo: 'divergencias', rotulo: 'Divergências' },
-]
+import { PilulaVisao } from './PilulaVisao'
+import { menuDoCargo, type AbaMenu } from './menu'
+import { filaDoCargo, indicadores, seriesIndicadores, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
+import { CartoesGraficos, CartoesSupervisor, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
+import type { Alvo } from './sap/telas'
+import type { CodigoTransacao } from './sap/transacoes'
+import { VisaoSap } from './sap/VisaoSap'
+import { useVisao, type Visao } from './visao'
 
 /** Aba do menu que fica marcada para cada conteúdo da gaveta. */
 function abaDe(c: ConteudoGaveta | null): AbaMenu | null {
@@ -36,6 +31,7 @@ const idDocumento = (d: DocumentoGuia) => (d.tipo === 'despacho' ? d.despacho.id
 /**
  * Início no modo foco visual, ligado ao Supabase.
  * Menus abrem numa gaveta de vidro por cima do mapa; o que precisa de mais espaço abre numa janela grande no centro.
+ * A visão SAP troca o mapa e os painéis por menu de transações e tabelas; gaveta, janela e guia são as mesmas.
  */
 export function Armazem() {
   return (
@@ -49,15 +45,7 @@ function Inicio() {
   const { perfil, rotuloPerfil, sair, ehAdmin, ehGestora } = useSessao()
   const dados = useDados()
   const { despachos, retiradas, equipes, solicitacoes, divergencias, grupos, poderes } = dados
-  // Equipe só consulta o estoque. Reservas: operador do 211, gestão, admin. Separação: quem opera o 211.
-  // Divergências: o operador de base não vê.
-  const menu = MENU.filter((m) => {
-    if (poderes.ehEquipe) return m.tipo === 'estoque'
-    if (m.tipo === 'reservas') return poderes.veReservas
-    if (m.tipo === 'separacao') return poderes.opera211
-    if (m.tipo === 'divergencias') return poderes.veDivergencias
-    return true
-  })
+  const menu = menuDoCargo(poderes)
   const navegar = useNavigate()
   const [gaveta, setGaveta] = useState<ConteudoGaveta | null>(null)
   // Sub-base aberta no mapa (mostra as equipes com origem nela); null = mapa geral.
@@ -69,6 +57,9 @@ function Inicio() {
   // Quem está logado assina como responsável do almoxarifado na guia e no termo.
   const responsavel = perfil?.nome ?? 'Almoxarifado 211'
   const [contaAberta, setContaAberta] = useState(false)
+  const [visao, setVisao] = useVisao()
+  // Fica aqui para a visão SAP voltar na mesma transação depois de ir à panorâmica.
+  const [transacao, setTransacao] = useState<CodigoTransacao>('ZWF01')
 
   // O React Compiler memoiza os handlers; nada de useCallback manual aqui.
   const fecharGaveta = () => setGaveta(null)
@@ -100,9 +91,29 @@ function Inicio() {
     setBaseAberta(null)
   }
 
+  // Trocar de visão fecha o que é do mapa; janela e guia abertas continuam, com o que foi digitado.
+  const trocarVisao = (v: Visao) => {
+    if (v === visao) return
+    setVisao(v)
+    setPopover(null)
+    setBaseAberta(null)
+    // A gaveta da reserva é o "Exibir" da SAP e tem formulário: fica, como a janela.
+    if (gaveta?.tipo !== 'reserva') setGaveta(null)
+  }
+  const exibirDaSap = (a: Alvo) => {
+    if ('janela' in a) setJanela(a.janela)
+    else if ('gaveta' in a) setGaveta(a.gaveta)
+    else navegar(a.rota)
+  }
+  const abrirDivergencias = () => {
+    if (visao !== 'sap') return setGaveta({ tipo: 'divergencias' })
+    setGaveta(null)
+    setTransacao('ZWF07')
+  }
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="armazem">
+      <div className={visao === 'sap' ? 'armazem modo-sap' : 'armazem'}>
         <header className="armazem-topo">
           <div className="armazem-marca">
             <Simbolo tamanho={30} />
@@ -111,28 +122,34 @@ function Inicio() {
               <span>Almoxarifado regional</span>
             </div>
           </div>
-          <nav className="armazem-menu" aria-label="Menu">
-            <button type="button" className="pilula" aria-pressed={aba === null} onClick={fecharGaveta}>
-              {aba === null && <motion.span layoutId="pilula-ativa" className="pilula-fundo" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-              <span>Armazém</span>
-            </button>
-            {menu.map((m) => {
-              const ativo = aba === m.tipo
-              return (
-                <button key={m.tipo} type="button" className="pilula" aria-pressed={ativo} onClick={() => setGaveta({ tipo: m.tipo })}>
-                  {ativo && <motion.span layoutId="pilula-ativa" className="pilula-fundo" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
-                  <span>{m.rotulo}</span>
-                </button>
-              )
-            })}
-          </nav>
+          {visao === 'sap' ? (
+            // O menu da SAP fica ao lado da tabela; o vazio mantém as três colunas do topo.
+            <div className="armazem-menu-vazio" />
+          ) : (
+            <nav className="armazem-menu" aria-label="Menu">
+              <button type="button" className="pilula" aria-pressed={aba === null} onClick={fecharGaveta}>
+                {aba === null && <motion.span layoutId="pilula-ativa" className="pilula-fundo" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                <span>Armazém</span>
+              </button>
+              {menu.map((m) => {
+                const ativo = aba === m.tipo
+                return (
+                  <button key={m.tipo} type="button" className="pilula" aria-pressed={ativo} onClick={() => setGaveta({ tipo: m.tipo })}>
+                    {ativo && <motion.span layoutId="pilula-ativa" className="pilula-fundo" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                    <span>{m.rotulo}</span>
+                  </button>
+                )
+              })}
+            </nav>
+          )}
           <div className="armazem-acoes">
+            <PilulaVisao visao={visao} onTrocar={trocarVisao} />
             {poderes.veDivergencias && (
               <button
                 type="button"
                 className={`botao-quadrado${divergencias.length ? ' com-aviso' : ''}`}
                 aria-label={divergencias.length ? `Avisos: ${divergencias.length} ${divergencias.length === 1 ? 'divergência aberta' : 'divergências abertas'}` : 'Avisos: nenhuma divergência aberta'}
-                onClick={() => setGaveta({ tipo: 'divergencias' })}
+                onClick={abrirDivergencias}
               >
                 <Icone nome="sino" />
                 {divergencias.length > 0 && <span className="bolinha" aria-hidden="true" />}
@@ -162,84 +179,99 @@ function Inicio() {
           </div>
         </header>
 
-        <section className="armazem-cabecalho">
-          <div className="armazem-titulo">
-            {/* Voltar só existe dentro de um almoxarifado: leva de volta ao mapa geral. */}
-            {baseAberta && (
-              <button type="button" className="botao-quadrado" aria-label="Voltar ao mapa geral" title="Voltar ao mapa geral" onClick={voltarAoMapa}>
-                <Icone nome="voltar" />
-              </button>
-            )}
-            <div>
-              <h1>Almoxarifado 211</h1>
-              <span className="sec">
-                211 Geral em Governador Valadares{qtdBases ? ` · ${qtdBases} sub-bases` : ''}{qtdGrupos ? ` em ${qtdGrupos} ${qtdGrupos === 1 ? 'grupo' : 'grupos'}` : ''}
-              </span>
-            </div>
-          </div>
-          {!poderes.ehEquipe && (
-            <Indicadores
-              lista={indicadores(fila.length, ativos.filter((d) => !d.recebidoPor).length, divergencias.length, seriesIndicadores(solicitacoes, despachos, divergencias)).filter(
-                (k) => poderes.veDivergencias || k.id !== 'divergencias',
+        {visao !== 'sap' && (
+          <section className="armazem-cabecalho">
+            <div className="armazem-titulo">
+              {/* Voltar só existe dentro de um almoxarifado: leva de volta ao mapa geral. */}
+              {baseAberta && (
+                <button type="button" className="botao-quadrado" aria-label="Voltar ao mapa geral" title="Voltar ao mapa geral" onClick={voltarAoMapa}>
+                  <Icone nome="voltar" />
+                </button>
               )}
-            />
-          )}
-        </section>
-
-        <div className="armazem-palco" ref={palco}>
-          {grupos.length > 0 ? (
-            <Mapa
-              baseAberta={baseAberta}
-              onAbrirBase={(codigo) => {
-                setPopover(null)
-                setGaveta(null)
-                setBaseAberta(codigo)
-              }}
-              onVoltar={voltarAoMapa}
-              onAbrirEquipe={(id) => setJanela({ tipo: 'resumoEquipe', id })}
-              onAbrirLocal={(codigo) => {
-                setPopover(null)
-                setGaveta({ tipo: 'local', codigo })
-              }}
-              onAbrirDespacho={(despacho, x, y) => setPopover({ despacho, x, y })}
-              onAbrirReserva={() => setGaveta({ tipo: 'reservas' })}
-            />
-          ) : (
-            <p className="aviso-palco vidro" role="status">
-              {dados.erro ? `Não foi possível carregar o almoxarifado: ${dados.erro}` : 'Carregando o almoxarifado…'}
-            </p>
-          )}
-          {dados.erro && grupos.length > 0 && (
-            <p className="aviso-palco vidro erro" role="alert">
-              Falha ao atualizar: {dados.erro}{' '}
-              <button type="button" className="mini-botao" onClick={() => void dados.recarregar()}>
-                Tentar de novo
-              </button>
-            </p>
-          )}
-          {!poderes.ehEquipe && (
-            <>
-              <PainelSaida despachos={ativos} retiradas={retiradas} equipes={equipes} filaSolicitacoes={fila.length} onAbrir={setJanela} onGuia={setGuia} onSolicitacoes={() => setGaveta({ tipo: 'solicitacoes' })} />
-              <CartoesGraficos />
-            </>
-          )}
-          <AnimatePresence>
-            {popover && (
-              <PopoverDespacho
-                key={popover.despacho.id}
-                {...popover}
-                onFechar={() => setPopover(null)}
-                onAbrirDespacho={() => {
-                  setJanela({ tipo: 'despacho', despacho: popover.despacho })
-                  setPopover(null)
-                }}
-                onVerGuia={() => {
-                  setGuia({ tipo: 'despacho', despacho: popover.despacho })
-                  setPopover(null)
-                }}
+              <div>
+                <h1>Almoxarifado 211</h1>
+                <span className="sec">
+                  211 Geral em Governador Valadares{qtdBases ? ` · ${qtdBases} sub-bases` : ''}{qtdGrupos ? ` em ${qtdGrupos} ${qtdGrupos === 1 ? 'grupo' : 'grupos'}` : ''}
+                </span>
+              </div>
+            </div>
+            {!poderes.ehEquipe && (
+              <Indicadores
+                lista={indicadores(fila.length, ativos.filter((d) => !d.recebidoPor).length, divergencias.length, seriesIndicadores(solicitacoes, despachos, divergencias)).filter(
+                  (k) => poderes.veDivergencias || k.id !== 'divergencias',
+                )}
               />
             )}
-          </AnimatePresence>
+          </section>
+        )}
+
+        <div className="armazem-palco" ref={palco}>
+          {visao === 'sap' ? (
+            <VisaoSap
+              transacao={transacao}
+              onTransacao={setTransacao}
+              onExibir={exibirDaSap}
+              onGuia={setGuia}
+              bloqueado={!!(janela || gaveta || guia)}
+              rotuloPerfil={rotuloPerfil}
+            />
+          ) : (
+            <>
+              {grupos.length > 0 ? (
+                <Mapa
+                  baseAberta={baseAberta}
+                  onAbrirBase={(codigo) => {
+                    setPopover(null)
+                    setGaveta(null)
+                    setBaseAberta(codigo)
+                  }}
+                  onVoltar={voltarAoMapa}
+                  onAbrirEquipe={(id) => setJanela({ tipo: 'resumoEquipe', id })}
+                  onAbrirLocal={(codigo) => {
+                    setPopover(null)
+                    setGaveta({ tipo: 'local', codigo })
+                  }}
+                  onAbrirDespacho={(despacho, x, y) => setPopover({ despacho, x, y })}
+                  onAbrirReserva={() => setGaveta({ tipo: 'reservas' })}
+                />
+              ) : (
+                <p className="aviso-palco vidro" role="status">
+                  {dados.erro ? `Não foi possível carregar o almoxarifado: ${dados.erro}` : 'Carregando o almoxarifado…'}
+                </p>
+              )}
+              {dados.erro && grupos.length > 0 && (
+                <p className="aviso-palco vidro erro" role="alert">
+                  Falha ao atualizar: {dados.erro}{' '}
+                  <button type="button" className="mini-botao" onClick={() => void dados.recarregar()}>
+                    Tentar de novo
+                  </button>
+                </p>
+              )}
+              {!poderes.ehEquipe && (
+                <>
+                  <PainelSaida despachos={ativos} retiradas={retiradas} equipes={equipes} filaSolicitacoes={fila.length} onAbrir={setJanela} onGuia={setGuia} onSolicitacoes={() => setGaveta({ tipo: 'solicitacoes' })} />
+                  {poderes.gestao || poderes.opera211 ? <CartoesGraficos /> : <CartoesSupervisor />}
+                </>
+              )}
+              <AnimatePresence>
+                {popover && (
+                  <PopoverDespacho
+                    key={popover.despacho.id}
+                    {...popover}
+                    onFechar={() => setPopover(null)}
+                    onAbrirDespacho={() => {
+                      setJanela({ tipo: 'despacho', despacho: popover.despacho })
+                      setPopover(null)
+                    }}
+                    onVerGuia={() => {
+                      setGuia({ tipo: 'despacho', despacho: popover.despacho })
+                      setPopover(null)
+                    }}
+                  />
+                )}
+              </AnimatePresence>
+            </>
+          )}
           <Gaveta conteudo={gaveta} onFechar={fecharGaveta} onAbrir={setGaveta} onAmpliar={setJanela} onImprimirGuia={setGuia} solicitacoes={fila} despachos={despachos} retiradas={retiradas} equipes={equipes} />
           <JanelaDetalhe
             conteudo={janela}

@@ -402,6 +402,86 @@ tr.clicavel:hover td { background: var(--marca-suave); }
 td.acoes-celula { text-align: right; white-space: nowrap; }
 .pilha.separada { border-top: 1px solid var(--borda); padding-top: var(--esp-6); }
 
+/* ---------- Listas suspensas ---------- */
+/* Onde o navegador aceita `base-select` (Chrome/Edge 135+), o <select> e a lista aberta seguem o design do app.
+   Nos demais, fica o seletor padrão do navegador. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--esp-4);
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--transicao), box-shadow var(--transicao), background-color var(--transicao);
+  }
+  select:hover:not(:disabled) { border-color: var(--borda-forte); }
+  select:open { border-color: var(--cor-marca); box-shadow: 0 0 0 3px var(--marca-suave); }
+  select:disabled { cursor: not-allowed; opacity: 0.55; }
+  select::picker-icon {
+    content: '';
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    background: var(--texto-2);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  select:open::picker-icon { rotate: 180deg; background: var(--cor-marca); }
+
+  ::picker(select) {
+    min-width: anchor-size(width);
+    max-width: min(420px, 92vw);
+    max-height: 320px;
+    overflow-y: auto;
+    margin-block: var(--esp-2);
+    padding: var(--esp-3);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio-cartao);
+    background: var(--superficie-elevada);
+    box-shadow: var(--sombra-flutuante);
+    scrollbar-width: thin;
+  }
+  select option {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--esp-6);
+    min-height: var(--controle-altura-peq);
+    padding: var(--esp-3) var(--esp-5);
+    border-radius: var(--esp-4);
+    font: var(--peso-regular) var(--tam-peq) var(--fonte);
+    color: var(--texto);
+    cursor: pointer;
+  }
+  select option:hover,
+  select option:focus-visible { background: var(--superficie-painel); outline: none; }
+  select option:checked { background: var(--marca-suave); color: var(--st-info-texto); font-weight: var(--peso-medio); }
+  select option:disabled { opacity: 0.55; cursor: not-allowed; }
+  select option::checkmark {
+    content: '';
+    order: 1;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-left: auto;
+    background: var(--cor-marca);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  select optgroup {
+    padding-top: var(--esp-4);
+    font-size: var(--tam-badge);
+    font-weight: var(--peso-forte);
+    color: var(--texto-2);
+  }
+}
+
 /* ---------- Busca de material ---------- */
 .busca {
   position: relative;
@@ -410,11 +490,13 @@ td.acoes-celula { text-align: right; white-space: nowrap; }
   position: absolute;
   z-index: 15;
   inset: calc(100% + var(--esp-2)) 0 auto 0;
+  padding: var(--esp-3);
   background: var(--superficie-elevada);
-  border: 0;
-  border-radius: var(--raio);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-cartao);
   max-height: 320px;
   overflow-y: auto;
+  scrollbar-width: thin;
   box-shadow: var(--sombra-flutuante);
 }
 .busca-resultados button {
@@ -423,9 +505,9 @@ td.acoes-celula { text-align: right; white-space: nowrap; }
   text-align: left;
   background: none;
   border: 0;
-  border-bottom: 1px solid var(--borda);
-  padding: var(--esp-4) var(--esp-6);
-  font: 400 var(--tam-tabela) var(--fonte);
+  border-radius: var(--esp-4);
+  padding: var(--esp-4) var(--esp-5);
+  font: 400 var(--tam-peq) var(--fonte);
   color: var(--texto);
   cursor: pointer;
 }
