@@ -110,7 +110,8 @@ const solicitacoes: Montagem = (_, { poderes, solicitacoes }) => {
           base: nomeLocal(s.base),
           aberta: s.aberta,
           materiais: s.itens.length,
-          atendimento: TEXTO_CAPACIDADE[cap],
+          // Aprovada já tem o material reservado: o disponível não a conta mais. Mesmo texto da gaveta.
+          atendimento: s.situacao !== 'aprovada' ? TEXTO_CAPACIDADE[cap] : poderes.opera211 && !poderes.aprova ? 'Separar e despachar' : 'Separada',
           situacao: s.devolucao ? 'Devolvida pelo 211' : ROTULO_SITUACAO[s.situacao],
         },
         busca: s.itens.map((i) => `${i.codigo} ${i.material}`).join(' '),
@@ -216,7 +217,8 @@ const porSolicitacao = (fila: Solicitacao[]) =>
           numero: s.numero,
           base: nomeLocal(s.base),
           aberta: s.aberta,
-          materiais: s.itens.filter((i) => i.aprovado > 0).length,
+          // Antes da aprovação, a quantidade aprovada é só sugestão: conta o que foi pedido.
+          materiais: s.situacao === 'aprovada' ? s.itens.filter((i) => i.aprovado > 0).length : s.itens.length,
           situacao: s.situacao === 'aprovada' ? 'Separar' : 'Aguardando aprovação',
         },
         busca: s.itens.map((i) => `${i.codigo} ${i.material}`).join(' '),

@@ -37,6 +37,23 @@ describe('ZWF02 solicitações', () => {
   })
 })
 
+describe('atendimento de pedido já aprovado', () => {
+  // O disponível do 211 já desconta o que está reservado para a própria solicitação.
+  const semDisponivel = () => {
+    const ctx = ctxDeTeste()
+    return { ...ctx, solicitacoes: ctx.solicitacoes.map((s) => ({ ...s, itens: s.itens.map((i) => ({ ...i, disponivel: 0, aprovado: s.situacao === 'aguardando' ? 0 : i.aprovado })) })) }
+  }
+
+  it('ZWF02 mostra separada, como a gaveta, e não sem estoque', () => {
+    expect(montarTela('ZWF02', null, semDisponivel()).linhas.map((l) => l.celulas.atendimento)).toEqual(['Sem estoque', 'Separada'])
+    expect(montarTela('ZWF02', null, { ...semDisponivel(), poderes: OPERADOR_211 }).linhas[0].celulas.atendimento).toBe('Separar e despachar')
+  })
+
+  it('ZWF04 conta os materiais do pedido que ainda espera aprovação', () => {
+    expect(montarTela('ZWF04', null, semDisponivel()).linhas.map((l) => [l.id, l.celulas.materiais])).toEqual([['s2', 1], ['s1', 1]])
+  })
+})
+
 describe('ZWF03 despachos', () => {
   it('começa na retirada, com as mesmas ações do painel de saída', () => {
     const t = montarTela('ZWF03', null, ctxDeTeste())

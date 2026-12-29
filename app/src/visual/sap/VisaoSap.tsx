@@ -2,7 +2,7 @@
  * Visão no estilo SAP GUI clássico: campo de comando, menu de transações e tabela densa.
  * Só muda o jeito de olhar: os dados, as regras de cargo e as janelas são os da panorâmica.
  */
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { baixar } from '../../lib/baixar'
 import { hojeISO } from '../../lib/formato'
 import { useDados } from '../DadosArmazem'
@@ -64,6 +64,8 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
   }
 
   const atualizar = async () => {
+    // Reler por cima de uma gravação faz ela parecer que falhou, e a pessoa grava de novo.
+    if (bloqueado || dados.carregando) return
     mudar({})
     // Se a leitura falhar, o erro aparece na barra no lugar da confirmação.
     const lido = await dados.recarregar()
@@ -80,16 +82,32 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
       }
       if (e.key === 'F8') {
         e.preventDefault()
-        void atualizar()
+        // Tecla presa não dispara várias leituras.
+        if (!e.repeat) void atualizar()
       }
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
   })
 
+  // Ao fechar o que foi exibido, o teclado continua da linha marcada.
+  const raiz = useRef<HTMLDivElement>(null)
+  const estavaBloqueado = useRef(bloqueado)
+  useEffect(() => {
+    if (estavaBloqueado.current && !bloqueado && !raiz.current?.contains(document.activeElement)) {
+      raiz.current?.querySelector<HTMLElement>('tbody tr[aria-selected="true"]')?.focus()
+    }
+    estavaBloqueado.current = bloqueado
+  }, [bloqueado])
+
   const carregando = dados.carregando && !tela.linhas.length
+  const semLinhas = tela.linhas.length
+    ? 'Nada encontrado nessa busca.'
+    : dados.erro
+      ? 'Não foi possível carregar o almoxarifado.'
+      : tela.vazio
   return (
-    <div className="sap">
+    <div className="sap" ref={raiz}>
       <form className="sap-comando" onSubmit={executar}>
         <label htmlFor="sap-transacao">Transação</label>
         <input id="sap-transacao" className="mono" value={comando} onChange={(e) => setComando(e.target.value)} placeholder={codigo} autoComplete="off" spellCheck={false} />
@@ -171,7 +189,7 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
               onMarcar={(id) => mudar({ marcada: id })}
               onExibir={exibir}
             />
-            {!visiveis.length && !carregando && <p className="sap-vazio">{tela.linhas.length ? 'Nada encontrado nessa busca.' : tela.vazio}</p>}
+            {!visiveis.length && !carregando && <p className="sap-vazio">{semLinhas}</p>}
           </div>
         </main>
       </div>

@@ -10,7 +10,7 @@ vi.mock('./DadosArmazem', () => ({
   useDados: () => ({ ...ctxDeTeste(), grupos: [], erro: null, carregando: false, recarregar: vi.fn() }),
 }))
 vi.mock('./Mapa', () => ({ Mapa: () => null }))
-vi.mock('./Paineis', () => ({ CartoesGraficos: () => null, CartoesSupervisor: () => null, Gaveta: () => null, Icone: () => null, Indicadores: () => null, PainelSaida: () => null, PopoverDespacho: () => null }))
+vi.mock('./Paineis', () => ({ CartoesGraficos: () => null, CartoesSupervisor: () => null, Gaveta: ({ conteudo }: { conteudo: { tipo: string } | null }) => (conteudo ? <input aria-label="campo da gaveta" /> : null), Icone: () => null, Indicadores: () => null, PainelSaida: () => null, PopoverDespacho: () => null }))
 vi.mock('./Detalhes', () => ({
   JanelaDetalhe: ({ conteudo }: { conteudo: { tipo: string } | null }) => (conteudo ? <input aria-label="campo da janela" data-tipo={conteudo.tipo} /> : null),
 }))
@@ -41,6 +41,17 @@ describe('Início com as duas visões', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Panorâmica' }))
     expect(campo().value).toBe('12')
     expect(localStorage.getItem('warefly:visao')).toBe('panoramica')
+  })
+
+  it('trocar de visão mantém a gaveta da reserva e o motivo digitado', () => {
+    localStorage.setItem('warefly:visao', 'sap')
+    abrir()
+    fireEvent.click(screen.getByRole('button', { name: 'ZWF05 Reservas' }))
+    fireEvent.doubleClick(screen.getByRole('row', { name: /900001/ }))
+    const motivo = () => screen.getByLabelText('campo da gaveta') as HTMLInputElement
+    fireEvent.change(motivo(), { target: { value: 'saiu do GDIS' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Panorâmica' }))
+    expect(motivo().value).toBe('saiu do GDIS')
   })
 
   it('na SAP, o sino abre a transação de divergências', () => {

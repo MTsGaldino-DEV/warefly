@@ -5,11 +5,17 @@ import { ctxDeTeste } from './dadosDeTeste'
 import type { CodigoTransacao } from './transacoes'
 import { VisaoSap } from './VisaoSap'
 
-const { recarregar } = vi.hoisted(() => ({ recarregar: vi.fn(async () => null) }))
-vi.mock('../DadosArmazem', () => ({ useDados: () => ({ ...ctxDeTeste(), erro: null, carregando: false, recarregar }) }))
+const { recarregar, leitura } = vi.hoisted(() => ({
+  recarregar: vi.fn(async () => null),
+  leitura: { erro: null as string | null, carregando: false, semDados: false },
+}))
+vi.mock('../DadosArmazem', () => ({
+  useDados: () => ({ ...ctxDeTeste(leitura.semDados ? { estoques: {} } : {}), erro: leitura.erro, carregando: leitura.carregando, recarregar }),
+}))
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  Object.assign(leitura, { erro: null, carregando: false, semDados: false })
 })
 
 const onExibir = vi.fn()
@@ -84,6 +90,39 @@ describe('VisaoSap', () => {
     expect(linha(/100234/).getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(linha(/100234/), { key: 'Enter' })
     expect(onExibir).toHaveBeenCalledOnce()
+  })
+
+  it('F8 e Atualizar não releem com algo aberto, durante uma leitura ou com a tecla presa', () => {
+    const { rerender } = render(<Casca bloqueado />)
+    const tentar = () => {
+      fireEvent.keyDown(window, { key: 'F8' })
+      fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    }
+    tentar()
+    leitura.carregando = true
+    rerender(<Casca />)
+    tentar()
+    leitura.carregando = false
+    rerender(<Casca />)
+    fireEvent.keyDown(window, { key: 'F8', repeat: true })
+    expect(recarregar).not.toHaveBeenCalled()
+  })
+
+  it('ao fechar o que abriu, o foco volta para a linha marcada', () => {
+    const { rerender } = render(<Casca />)
+    fireEvent.click(linha(/100981/))
+    rerender(<Casca bloqueado />)
+    ;(document.activeElement as HTMLElement).blur()
+    rerender(<Casca />)
+    expect(document.activeElement).toBe(linha(/100981/))
+  })
+
+  it('leitura que falhou não passa por almoxarifado vazio', () => {
+    leitura.erro = 'sem rede'
+    leitura.semDados = true
+    render(<Casca />)
+    expect(screen.queryByText(/Lance a contagem/)).toBeNull()
+    expect(screen.getByText('Não foi possível carregar o almoxarifado.')).toBeTruthy()
   })
 
   it('F8 recarrega', () => {

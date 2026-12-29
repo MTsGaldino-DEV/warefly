@@ -96,7 +96,9 @@ function Inicio() {
     if (v === visao) return
     setVisao(v)
     setPopover(null)
-    voltarAoMapa()
+    setBaseAberta(null)
+    // A gaveta da reserva é o "Exibir" da SAP e tem formulário: fica, como a janela.
+    if (gaveta?.tipo !== 'reserva') setGaveta(null)
   }
   const exibirDaSap = (a: Alvo) => {
     if ('janela' in a) setJanela(a.janela)
@@ -122,7 +124,7 @@ function Inicio() {
           </div>
           {visao === 'sap' ? (
             // O menu da SAP fica ao lado da tabela; o vazio mantém as três colunas do topo.
-            <div />
+            <div className="armazem-menu-vazio" />
           ) : (
             <nav className="armazem-menu" aria-label="Menu">
               <button type="button" className="pilula" aria-pressed={aba === null} onClick={fecharGaveta}>

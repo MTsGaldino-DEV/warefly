@@ -144,6 +144,15 @@
 }
 .menu-conta .botao-v2 { margin-top: var(--esp-4); }
 
+/* Com a pílula da visão, menu e botões não cabem mais numa linha só: o menu desce. */
+@media (max-width: 1240px) {
+  .armazem-topo { display: flex; flex-wrap: wrap; }
+  .armazem-acoes { margin-left: auto; }
+  .armazem-menu { order: 3; width: 100%; overflow-x: auto; justify-content: safe center; }
+  .armazem-menu .pilula { flex: none; }
+  .armazem-menu-vazio { display: none; }
+}
+
 /* Cabeçalho: título, indicadores, ferramentas */
 .armazem-cabecalho {
   display: flex;
