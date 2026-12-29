@@ -743,7 +743,7 @@ export function CartoesSupervisor() {
         {abaixoMinimo.length === 0 ? (
           <p className="vazio-v2">Nada abaixo do mínimo nas suas bases.</p>
         ) : (
-          <ul className="lista-separar" aria-label="Materiais abaixo do mínimo">
+          <ul className="lista-separar lista-minimo" aria-label="Materiais abaixo do mínimo">
             {abaixoMinimo.slice(0, 8).map((l: LinhaEstoque) => (
               <li key={l.codigo}>
                 <span className="corta">{l.material}</span>
