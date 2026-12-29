@@ -27,3 +27,6 @@ export function menuDoCargo(p: Poderes) {
     return true
   })
 }
+
+/** Texto do número de pendências no item Solicitações, nas duas visões. */
+export const tituloPendentes = (n: number) => `${n} ${n === 1 ? 'solicitação pendente' : 'solicitações pendentes'}`

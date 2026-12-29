@@ -10,7 +10,7 @@ import { JanelaDetalhe } from './Detalhes'
 import { GuiaImpressao, type DocumentoGuia } from './Guia'
 import { Mapa } from './Mapa'
 import { PilulaVisao } from './PilulaVisao'
-import { menuDoCargo, type AbaMenu } from './menu'
+import { menuDoCargo, tituloPendentes, type AbaMenu } from './menu'
 import { filaDoCargo, indicadores, seriesIndicadores, type CodigoBase, type Despacho, type Solicitacao } from './modelo'
 import { CartoesGraficos, CartoesSupervisor, Gaveta, Icone, Indicadores, PainelSaida, PopoverDespacho, type ConteudoGaveta, type ConteudoJanela } from './Paineis'
 import type { Alvo } from './sap/telas'
@@ -132,10 +132,16 @@ function Inicio() {
               </button>
               {menu.map((m) => {
                 const ativo = aba === m.tipo
+                const avisar = m.tipo === 'solicitacoes' && fila.length > 0
                 return (
-                  <button key={m.tipo} type="button" className="pilula" aria-pressed={ativo} onClick={() => setGaveta({ tipo: m.tipo })}>
+                  <button key={m.tipo} type="button" className="pilula" aria-pressed={ativo} title={avisar ? tituloPendentes(fila.length) : undefined} onClick={() => setGaveta({ tipo: m.tipo })}>
                     {ativo && <motion.span layoutId="pilula-ativa" className="pilula-fundo" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
                     <span>{m.rotulo}</span>
+                    {avisar && (
+                      <span className="contador" aria-hidden="true">
+                        {fila.length}
+                      </span>
+                    )}
                   </button>
                 )
               })}

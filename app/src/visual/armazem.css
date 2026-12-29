@@ -117,6 +117,8 @@
   cursor: pointer;
 }
 .pilula span { position: relative; }
+/* Pendências no item do menu; dentro da pílula, para não ser cortado quando o menu rola no celular. */
+.armazem-menu .pilula .contador { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: var(--esp-3); padding: 0 4px; border-radius: var(--raio-pilula); background: var(--st-alerta); color: #fff; font-size: 10.5px; font-weight: var(--peso-forte); line-height: 1; font-variant-numeric: tabular-nums; vertical-align: middle; }
 .pilula:hover { color: var(--cor-estrutura); }
 .pilula[aria-pressed='true'] { color: var(--cor-estrutura); }
 .pilula-fundo {
