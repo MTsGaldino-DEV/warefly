@@ -36,3 +36,27 @@ describe('ZWF02 solicitações', () => {
     expect(rotulos(op)).toEqual(['Histórico de solicitações'])
   })
 })
+
+describe('ZWF03 despachos', () => {
+  it('começa na retirada, com as mesmas ações do painel de saída', () => {
+    const t = montarTela('ZWF03', null, ctxDeTeste())
+    expect(t.opcao).toBe('local')
+    expect(t.linhas[0].celulas).toMatchObject({ numero: 'SAI-000001', equipe: 'GV-01', retirado: 'Pessoa Teste', local: '211 Geral', guia: 'Falta' })
+    expect(t.linhas[0].guia).toMatchObject({ tipo: 'retirada' })
+    expect(rotulos(t)).toEqual(['Nova retirada', 'Histórico de retiradas'])
+    const b = montarTela('ZWF03', 'bases', ctxDeTeste())
+    expect(b.linhas[0].celulas).toMatchObject({ numero: 'REM-000001', status: 'Em trânsito' })
+    expect(rotulos(b)).toEqual(['Novo despacho para base'])
+    expect(rotulos(montarTela('ZWF03', 'bases', ctxDeTeste({ poderes: OPERADOR_BASE })))).toEqual([])
+  })
+})
+
+describe('ZWF04 separação', () => {
+  it('mostra por solicitação e por material', () => {
+    const s = montarTela('ZWF04', null, ctxDeTeste())
+    expect(s.linhas.map((l) => [l.id, l.celulas.situacao])).toEqual([['s2', 'Separar'], ['s1', 'Aguardando aprovação']])
+    const m = montarTela('ZWF04', 'material', ctxDeTeste())
+    expect(m.linhas[0].celulas).toMatchObject({ codigo: '100234', total: 4, bases: 'ITN 4' })
+    expect(m.linhas[0].exibir).toBeUndefined()
+  })
+})
