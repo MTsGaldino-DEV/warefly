@@ -46,7 +46,6 @@
 
 @media (max-width: 800px) {
   /* A página rola inteira: o menu sobe e a tabela rola para o lado. */
-  .armazem-palco:has(> .sap) { height: auto; }
   .sap { position: static; }
   .sap-corpo { flex-direction: column; }
   .sap-menu { display: flex; flex-wrap: wrap; width: auto; padding: 0; border-right: 0; border-bottom: 1px solid var(--borda-forte); }
