@@ -7,6 +7,7 @@ import { baixar } from '../../lib/baixar'
 import { hojeISO } from '../../lib/formato'
 import { useDados } from '../DadosArmazem'
 import type { DocumentoGuia } from '../Guia'
+import { filaDoCargo } from '../modelo'
 import { Icone } from '../Paineis'
 import { GradeAlv } from './GradeAlv'
 import { filtrar, filtrarColunas, ordenar, paraCsv, proximaOrdem, valoresDaColuna, type Coluna, type Filtros, type Ordem } from './grade'
@@ -38,6 +39,8 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
   const mudar = (parte: Partial<Estado>) => setGuardado((g) => ({ ...(g.codigo === codigo ? g : inicial(codigo)), ...parte }))
   const [hoje] = useState(() => new Date().toLocaleDateString('pt-BR'))
   const podeRetirar = dados.poderes.opera211 || dados.poderes.bases.length > 0
+  // Mesma contagem do sino do topo.
+  const pendentes = filaDoCargo(dados.solicitacoes, dados.poderes).length
 
   const tela = montarTela(codigo, estado.opcao, dados)
   const buscadas = filtrar(tela.linhas, estado.busca)
@@ -146,11 +149,25 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
 
       <div className="sap-corpo">
         <nav className="sap-menu" aria-label="Telas">
-          {permitidas.map((t) => (
-            <button key={t.codigo} type="button" aria-current={t.codigo === codigo ? 'page' : undefined} onClick={() => abrir(t.codigo)}>
-              {t.nome}
-            </button>
-          ))}
+          {permitidas.map((t) => {
+            const avisar = t.aba === 'solicitacoes' && pendentes > 0
+            return (
+              <button
+                key={t.codigo}
+                type="button"
+                aria-current={t.codigo === codigo ? 'page' : undefined}
+                title={avisar ? `${pendentes} ${pendentes === 1 ? 'solicitação pendente' : 'solicitações pendentes'}` : undefined}
+                onClick={() => abrir(t.codigo)}
+              >
+                {t.nome}
+                {avisar && (
+                  <span className="contador" aria-hidden="true">
+                    {pendentes}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </nav>
 
         <main className="sap-main">
