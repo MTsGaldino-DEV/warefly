@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useSessao } from '../../auth/SessaoContext'
 import { Aviso, Campo, PaginaTopo, Vazio } from '../../components/ui'
+import { baixar } from '../../lib/baixar'
 import { mensagemErro } from '../../lib/erros'
 import { hojeISO } from '../../lib/formato'
 import { supabase } from '../../lib/supabase'
@@ -38,16 +39,6 @@ function diaSeguinte(iso: string) {
   const d = new Date(`${iso}T12:00:00`)
   d.setDate(d.getDate() + 1)
   return d.toISOString().slice(0, 10)
-}
-
-function baixar(nome: string, texto: string) {
-  // BOM: o Excel abre o CSV em UTF-8 com os acentos certos.
-  const url = URL.createObjectURL(new Blob(['﻿', texto], { type: 'text/csv;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = nome
-  a.click()
-  URL.revokeObjectURL(url)
 }
 
 /**
