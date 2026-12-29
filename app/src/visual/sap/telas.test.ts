@@ -60,7 +60,7 @@ describe('ZWF03 despachos', () => {
     expect(t.opcao).toBe('local')
     expect(t.linhas[0].celulas).toMatchObject({ numero: 'SAI-000001', equipe: 'GV-01', retirado: 'Pessoa Teste', local: '211 Geral', guia: 'Falta' })
     expect(t.linhas[0].guia).toMatchObject({ tipo: 'retirada' })
-    expect(rotulos(t)).toEqual(['Nova retirada', 'Histórico de retiradas'])
+    expect(rotulos(t)).toEqual(['Histórico de retiradas'])
     const b = montarTela('ZWF03', 'bases', ctxDeTeste())
     expect(b.linhas[0].celulas).toMatchObject({ numero: 'REM-000001', status: 'Em trânsito' })
     expect(rotulos(b)).toEqual(['Novo despacho para base'])

@@ -1,4 +1,4 @@
-/** Códigos das transações da visão SAP. São nomes próprios do Warefly, com o prefixo Z. */
+/** Telas da visão SAP por cargo. Os códigos são identificadores internos: não aparecem na tela. */
 import type { Poderes } from '../DadosArmazem'
 import { menuDoCargo, type AbaMenu } from '../menu'
 
@@ -14,13 +14,4 @@ export function transacoesDoCargo(p: Poderes): Transacao[] {
   return menuDoCargo(p)
     .map((m) => ({ codigo: CODIGOS[m.tipo], aba: m.tipo, nome: m.rotulo }))
     .sort((a, b) => a.codigo.localeCompare(b.codigo))
-}
-
-/** Lê o que foi digitado no campo de comando. Aceita o "/n" do SAP na frente. */
-export function resolverComando(texto: string, p: Poderes): { ok: true; transacao: Transacao } | { ok: false; aviso: string } {
-  const codigo = texto.trim().toUpperCase().replace(/^\/N/, '').trim()
-  const transacao = transacoesDoCargo(p).find((t) => t.codigo === codigo)
-  if (transacao) return { ok: true, transacao }
-  const existe = (Object.values(CODIGOS) as string[]).includes(codigo)
-  return { ok: false, aviso: existe ? `Sem acesso à transação ${codigo}.` : `Transação ${codigo} não existe.` }
 }

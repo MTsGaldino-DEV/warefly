@@ -46,7 +46,7 @@ describe('Início com as duas visões', () => {
   it('trocar de visão mantém a gaveta da reserva e o motivo digitado', () => {
     localStorage.setItem('warefly:visao', 'sap')
     abrir()
-    fireEvent.click(screen.getByRole('button', { name: 'ZWF05 Reservas' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reservas' }))
     fireEvent.doubleClick(screen.getByRole('row', { name: /900001/ }))
     const motivo = () => screen.getByLabelText('campo da gaveta') as HTMLInputElement
     fireEvent.change(motivo(), { target: { value: 'saiu do GDIS' } })

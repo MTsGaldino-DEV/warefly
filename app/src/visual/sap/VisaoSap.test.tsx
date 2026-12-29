@@ -7,15 +7,19 @@ import { VisaoSap } from './VisaoSap'
 
 const { recarregar, leitura } = vi.hoisted(() => ({
   recarregar: vi.fn(async () => null),
-  leitura: { erro: null as string | null, carregando: false, semDados: false },
+  leitura: { erro: null as string | null, carregando: false, semDados: false, semRetirada: false },
 }))
 vi.mock('../DadosArmazem', () => ({
-  useDados: () => ({ ...ctxDeTeste(leitura.semDados ? { estoques: {} } : {}), erro: leitura.erro, carregando: leitura.carregando, recarregar }),
+  useDados: () => {
+    const ctx = ctxDeTeste(leitura.semDados ? { estoques: {} } : {})
+    const poderes = leitura.semRetirada ? { ...ctx.poderes, opera211: false, bases: [] } : ctx.poderes
+    return { ...ctx, poderes, erro: leitura.erro, carregando: leitura.carregando, recarregar }
+  },
 }))
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
-  Object.assign(leitura, { erro: null, carregando: false, semDados: false })
+  Object.assign(leitura, { erro: null, carregando: false, semDados: false, semRetirada: false })
 })
 
 const onExibir = vi.fn()
@@ -24,11 +28,7 @@ function Casca({ inicial = 'ZWF01', bloqueado = false }: { inicial?: CodigoTrans
   const [t, setT] = useState<CodigoTransacao>(inicial)
   return <VisaoSap transacao={t} onTransacao={setT} onExibir={onExibir} onGuia={onGuia} bloqueado={bloqueado} rotuloPerfil="Administrador" />
 }
-const comando = (texto: string) => {
-  const campo = screen.getByLabelText('Transação')
-  fireEvent.change(campo, { target: { value: texto } })
-  fireEvent.submit(campo.closest('form')!)
-}
+const abrirMenu = (nome: string) => fireEvent.click(screen.getByRole('button', { name: nome }))
 const linha = (re: RegExp) => screen.getByRole('row', { name: re })
 const imprimir = () => screen.getByRole('button', { name: 'Imprimir' }) as HTMLButtonElement
 const busca = () => screen.getByLabelText('Buscar') as HTMLInputElement
@@ -36,20 +36,18 @@ const titulo = () => screen.getByRole('heading', { level: 1 }).textContent
 const status = () => screen.getByRole('status').textContent
 
 describe('VisaoSap', () => {
-  it('troca de transação pelo comando e avisa o código errado', () => {
+  it('o menu troca de tela e não mostra códigos de transação', () => {
     render(<Casca />)
-    comando('/nzwf03')
+    abrirMenu('Despachos')
     expect(titulo()).toBe('Despachos')
-    expect(status()).toContain('Transação ZWF03 aberta.')
-    comando('zwf99')
-    expect(status()).toContain('Transação ZWF99 não existe.')
-    expect(titulo()).toBe('Despachos')
+    expect(document.body.textContent).not.toMatch(/ZWF/)
+    expect(screen.queryByLabelText('Transação')).toBeNull()
   })
 
   it('outra transação começa sem a busca anterior', () => {
     render(<Casca />)
     fireEvent.change(busca(), { target: { value: 'cabo' } })
-    fireEvent.click(screen.getByRole('button', { name: 'ZWF02 Solicitações' }))
+    abrirMenu('Solicitações')
     expect(titulo()).toBe('Solicitações de material')
     expect(busca().value).toBe('')
   })
@@ -123,6 +121,69 @@ describe('VisaoSap', () => {
     render(<Casca />)
     expect(screen.queryByText(/Lance a contagem/)).toBeNull()
     expect(screen.getByText('Não foi possível carregar o almoxarifado.')).toBeTruthy()
+  })
+
+  it('Nova retirada fica na barra de ferramentas de todas as transações', () => {
+    render(<Casca />)
+    for (const nome of ['Estoque', 'Solicitações', 'Despachos', 'Separação', 'Reservas', 'Equipes', 'Divergências']) {
+      abrirMenu(nome)
+      fireEvent.click(screen.getByRole('button', { name: 'Nova retirada' }))
+    }
+    expect(onExibir).toHaveBeenCalledTimes(7)
+    expect(onExibir).toHaveBeenLastCalledWith({ janela: { tipo: 'novaRetirada' } })
+  })
+
+  it('Nova retirada não troca o que está aberto e some para quem não retira', () => {
+    const { rerender } = render(<Casca bloqueado />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nova retirada' }))
+    expect(onExibir).not.toHaveBeenCalled()
+    leitura.semRetirada = true
+    rerender(<Casca />)
+    expect(screen.queryByRole('button', { name: 'Nova retirada' })).toBeNull()
+  })
+
+  const abrirFiltro = (coluna: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp('^Filtrar ' + coluna) }))
+  const valor = (nome: string) => screen.getByRole('checkbox', { name: nome })
+  const materiais = () => screen.queryAllByRole('row').slice(1).map((r) => r.querySelector('td')!.textContent)
+
+  it('filtra pela coluna como no Excel, soma colunas e limpa tudo', () => {
+    render(<Casca />)
+    abrirFiltro('Material')
+    fireEvent.click(valor('100981'))
+    expect(materiais()).toEqual(['100981'])
+    // A própria coluna continua oferecendo os outros valores.
+    fireEvent.click(valor('100234'))
+    expect(materiais()).toEqual(['100981', '100234'])
+    fireEvent.click(valor('100234'))
+    // Outra coluna só oferece o que sobrou.
+    abrirFiltro('UN')
+    expect(screen.queryByRole('checkbox', { name: 'M' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }))
+    expect(materiais()).toEqual(['100981', '100234'])
+    expect(screen.queryByRole('button', { name: 'Limpar filtros' })).toBeNull()
+  })
+
+  it('a caixa do filtro procura valores, fecha com Esc e não deixa o F2 passar', () => {
+    render(<Casca />)
+    fireEvent.click(linha(/100234/))
+    abrirFiltro('Descrição')
+    const procura = screen.getByLabelText('Procurar valor')
+    fireEvent.change(procura, { target: { value: 'conector' } })
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.keyDown(procura, { key: 'F2' })
+    expect(onExibir).not.toHaveBeenCalled()
+    fireEvent.keyDown(procura, { key: 'Escape' })
+    expect(screen.queryByLabelText('Procurar valor')).toBeNull()
+  })
+
+  it('filtro de uma transação não passa para outra, e o Excel sai filtrado', () => {
+    render(<Casca />)
+    abrirFiltro('Material')
+    fireEvent.click(valor('100981'))
+    expect(screen.getByText('1 registro')).toBeTruthy()
+    abrirMenu('Solicitações')
+    abrirMenu('Estoque')
+    expect(materiais()).toEqual(['100981', '100234'])
   })
 
   it('F8 recarrega', () => {

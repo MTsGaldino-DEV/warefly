@@ -116,16 +116,14 @@ function Inicio() {
       <div className={visao === 'sap' ? 'armazem modo-sap' : 'armazem'}>
         <header className="armazem-topo">
           <div className="armazem-marca">
-            <Simbolo tamanho={30} />
+            <Simbolo tamanho={visao === 'sap' ? 18 : 30} />
             <div>
               <strong>Warefly</strong>
               <span>Almoxarifado regional</span>
             </div>
           </div>
-          {visao === 'sap' ? (
-            // O menu da SAP fica ao lado da tabela; o vazio mantém as três colunas do topo.
-            <div className="armazem-menu-vazio" />
-          ) : (
+          {/* Na visão SAP o menu fica ao lado da tabela. */}
+          {visao !== 'sap' && (
             <nav className="armazem-menu" aria-label="Menu">
               <button type="button" className="pilula" aria-pressed={aba === null} onClick={fecharGaveta}>
                 {aba === null && <motion.span layoutId="pilula-ativa" className="pilula-fundo" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}

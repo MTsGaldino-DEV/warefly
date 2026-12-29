@@ -6,20 +6,20 @@
 .sap button { cursor: pointer; }
 .sap button:disabled { cursor: default; opacity: 0.5; }
 .sap :is(button, input, select, tr):focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+/* "Criar" da barra do SAP: quadrado verde com o sinal de mais. */
+.sap .sap-novo { display: inline-flex; align-items: center; gap: var(--esp-3); font-weight: var(--peso-forte); }
+.sap-mais { display: inline-flex; padding: 1px; background: var(--st-ok-texto); color: var(--superficie-elevada); }
+.sap .sap-mais .ic { width: 0.85rem; height: 0.85rem; stroke-width: 3; }
 .sap kbd { font-family: var(--fonte-mono); color: var(--texto-2); margin-left: var(--esp-2); }
 
-.sap-comando, .sap-barra, .sap-filtros, .sap-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-3); }
-.sap-comando { padding: var(--esp-3) var(--esp-6); background: var(--superficie-painel); border-bottom: 1px solid var(--borda-forte); }
-.sap-comando label { font-weight: var(--peso-forte); }
-.sap-comando input { width: 8rem; text-transform: uppercase; }
-.sap-divisor { width: 1px; align-self: stretch; margin: 0 var(--esp-3); background: var(--borda-forte); }
+.sap-ferramentas, .sap-barra, .sap-filtros, .sap-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-3); }
+.sap-ferramentas { padding: var(--esp-3) var(--esp-6); background: var(--superficie-painel); border-bottom: 1px solid var(--borda-forte); }
 
 .sap-corpo { flex: 1; min-height: 0; display: flex; }
-.sap-menu { width: 15rem; flex: none; overflow: auto; padding: var(--esp-4) 0; background: var(--superficie-painel); border-right: 1px solid var(--borda-forte); }
+.sap-menu { width: 13rem; flex: none; overflow: auto; padding: var(--esp-4) 0; background: var(--superficie-painel); border-right: 1px solid var(--borda-forte); }
 .sap .sap-menu button { display: flex; gap: var(--esp-4); width: 100%; border: 0; background: transparent; padding: var(--esp-2) var(--esp-6); text-align: left; }
 .sap .sap-menu button:hover { background: var(--menu-hover); }
 .sap .sap-menu button[aria-current] { background: color-mix(in srgb, var(--cor-marca) 18%, var(--superficie-elevada)); font-weight: var(--peso-forte); }
-.sap-menu .mono { color: var(--st-info-texto); }
 
 .sap-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-5) var(--esp-6); }
 .sap-main h1 { margin: 0; font-size: var(--tam-h2); font-weight: var(--peso-forte); color: var(--st-info-texto); }
@@ -31,7 +31,25 @@
 .sap-grade table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .sap-grade :is(th, td) { border-right: 1px solid var(--borda); border-bottom: 1px solid var(--borda); white-space: nowrap; text-align: left; }
 .sap-grade th { position: sticky; top: 0; padding: 0; background: color-mix(in srgb, var(--cor-marca) 14%, var(--superficie-elevada)); }
-.sap .sap-grade th button { width: 100%; border: 0; background: transparent; font-weight: var(--peso-forte); text-align: inherit; }
+.sap-th { display: flex; align-items: stretch; }
+.sap .sap-grade th button { border: 0; background: transparent; font-weight: var(--peso-forte); text-align: inherit; }
+.sap .sap-grade th button:not(.sap-funil) { flex: 1; }
+.sap .sap-grade th .sap-funil { display: inline-flex; flex: none; align-items: center; padding: 0 var(--esp-2); color: var(--texto-2); }
+.sap .sap-grade th .sap-funil:hover, .sap .sap-grade th .sap-funil[aria-expanded='true'] { background: var(--superficie-elevada); }
+.sap .sap-grade th .sap-funil.ativo { color: var(--cor-marca); }
+.sap-funil svg { width: 0.85rem; height: 0.85rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.sap-funil.ativo svg { fill: currentColor; }
+
+/* Caixa do filtro de coluna: fica fora de `.sap`, por cima de tudo. */
+.sap-filtro-caixa { position: fixed; z-index: 60; width: 260px; display: flex; flex-direction: column; gap: var(--esp-2); padding: var(--esp-3); background: var(--superficie-elevada); border: 1px solid var(--borda-forte); box-shadow: var(--sombra-suave); color: var(--texto); font-size: var(--tam-tabela); }
+.sap-filtro-caixa :is(input[type='search'], button) { width: 100%; min-height: 0; font: inherit; border: 1px solid var(--borda-forte); border-radius: 0; background: var(--superficie-elevada); padding: var(--esp-1) var(--esp-4); }
+.sap-filtro-caixa button { cursor: pointer; text-align: left; }
+.sap-filtro-caixa button:disabled { cursor: default; opacity: 0.5; }
+.sap-filtro-lista { min-height: 0; max-height: 40dvh; overflow: auto; }
+.sap-filtro-lista label { display: flex; align-items: center; gap: var(--esp-4); padding: var(--esp-1) var(--esp-2); cursor: pointer; }
+.sap-filtro-lista label:hover { background: var(--menu-hover); }
+.sap-filtro-lista input { width: auto; min-height: 0; margin: 0; flex: none; }
+.sap-filtro-lista p { margin: 0; padding: var(--esp-3); color: var(--texto-2); }
 .sap-grade td { padding: var(--esp-2) var(--esp-4); }
 .sap-grade .num { text-align: right; font-variant-numeric: tabular-nums; }
 .sap-grade tbody tr { cursor: pointer; }
@@ -45,6 +63,20 @@
 .sap-barra { padding: var(--esp-2) var(--esp-6); gap: var(--esp-8); background: var(--superficie-painel); border-top: 1px solid var(--borda-forte); }
 .sap-erro { color: var(--st-alerta-texto); }
 .sap-info { margin-left: auto; color: var(--texto-2); }
+
+/* Topo no jeito do SAP GUI: barra de título fina, chapada e de cantos retos, sem o ar da panorâmica. */
+.armazem.modo-sap .armazem-topo { display: flex; flex-wrap: wrap; gap: var(--esp-5); padding: var(--esp-2) var(--esp-6); background: color-mix(in srgb, var(--cor-marca) 22%, var(--superficie-elevada)); }
+.armazem.modo-sap .armazem-marca { gap: var(--esp-3); }
+.armazem.modo-sap .armazem-marca div { flex-direction: row; align-items: baseline; gap: var(--esp-4); }
+.armazem.modo-sap .armazem-acoes { margin-left: auto; gap: var(--esp-2); }
+.armazem.modo-sap .pilula-visao { gap: 0; padding: 0; border: 1px solid var(--borda-forte); border-radius: 0; background: var(--superficie-elevada); }
+.armazem.modo-sap .pilula-visao :is(.pilula, .pilula-fundo) { border-radius: 0; box-shadow: none; }
+.armazem.modo-sap .pilula-visao .pilula { padding: var(--esp-1) var(--esp-6); font-size: var(--tam-tabela); }
+.armazem.modo-sap .pilula-visao .pilula-fundo { background: var(--cor-marca); }
+.armazem.modo-sap .pilula-visao .pilula[aria-pressed='true'] { color: var(--superficie-elevada); font-weight: var(--peso-forte); }
+.armazem.modo-sap .botao-quadrado { width: 26px; height: 26px; border-color: var(--borda-forte); border-radius: 0; background: var(--superficie-elevada); box-shadow: none; }
+.armazem.modo-sap .botao-quadrado .bolinha { top: 4px; right: 5px; }
+.armazem.modo-sap :is(.menu-conta, .menu-conta .botao-v2) { border-radius: 0; }
 
 @media (max-width: 800px) {
   /* A página rola inteira: o menu sobe e a tabela rola para o lado. */

@@ -1,17 +1,18 @@
 /**
- * Visão no estilo SAP GUI clássico: campo de comando, menu de transações e tabela densa.
+ * Visão no estilo SAP GUI clássico: barra de ferramentas, menu lateral e tabela densa.
  * Só muda o jeito de olhar: os dados, as regras de cargo e as janelas são os da panorâmica.
  */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { baixar } from '../../lib/baixar'
 import { hojeISO } from '../../lib/formato'
 import { useDados } from '../DadosArmazem'
 import type { DocumentoGuia } from '../Guia'
+import { Icone } from '../Paineis'
 import { GradeAlv } from './GradeAlv'
-import { filtrar, ordenar, paraCsv, proximaOrdem, type Ordem } from './grade'
+import { filtrar, filtrarColunas, ordenar, paraCsv, proximaOrdem, valoresDaColuna, type Coluna, type Filtros, type Ordem } from './grade'
 import './sap.css'
 import { montarTela, type Alvo, type Linha } from './telas'
-import { resolverComando, transacoesDoCargo, type CodigoTransacao } from './transacoes'
+import { transacoesDoCargo, type CodigoTransacao } from './transacoes'
 
 type Props = {
   transacao: CodigoTransacao
@@ -23,8 +24,8 @@ type Props = {
   rotuloPerfil: string
 }
 
-type Estado = { codigo: CodigoTransacao; aviso: string; busca: string; opcao: string | null; ordem: Ordem; marcada: string | null }
-const inicial = (codigo: CodigoTransacao, aviso = 'Pronto.'): Estado => ({ codigo, aviso, busca: '', opcao: null, ordem: null, marcada: null })
+type Estado = { codigo: CodigoTransacao; aviso: string; busca: string; opcao: string | null; ordem: Ordem; marcada: string | null; filtros: Filtros }
+const inicial = (codigo: CodigoTransacao, aviso = 'Pronto.'): Estado => ({ codigo, aviso, busca: '', opcao: null, ordem: null, marcada: null, filtros: {} })
 
 export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, rotuloPerfil }: Props) {
   const dados = useDados()
@@ -34,26 +35,24 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
   // Trocar de transação (aqui ou por fora) começa do zero.
   const estado = guardado.codigo === codigo ? guardado : inicial(codigo)
   const mudar = (parte: Partial<Estado>) => setGuardado((g) => ({ ...(g.codigo === codigo ? g : inicial(codigo)), ...parte }))
-  const [comando, setComando] = useState('')
   const [hoje] = useState(() => new Date().toLocaleDateString('pt-BR'))
+  const podeRetirar = dados.poderes.opera211 || dados.poderes.bases.length > 0
 
   const tela = montarTela(codigo, estado.opcao, dados)
-  const visiveis = ordenar(filtrar(tela.linhas, estado.busca), tela.colunas, estado.ordem)
+  const buscadas = filtrar(tela.linhas, estado.busca)
+  const visiveis = ordenar(filtrarColunas(buscadas, estado.filtros), tela.colunas, estado.ordem)
+  const filtrando = Object.values(estado.filtros).some((m) => m.length)
+  // Como no Excel: cada coluna oferece o que as outras deixaram, e nunca esconde o que já está marcado nela.
+  const valores = (c: Coluna) => {
+    const sobra = valoresDaColuna(filtrarColunas(buscadas, { ...estado.filtros, [c.id]: [] }), c)
+    return [...sobra, ...(estado.filtros[c.id] ?? []).filter((v) => !sobra.includes(v))]
+  }
   // Só vale a marcação de uma linha que está na tela.
   const marcada = visiveis.find((l) => l.id === estado.marcada)
 
   const abrir = (destino: CodigoTransacao) => {
-    setGuardado(inicial(destino, `Transação ${destino} aberta.`))
+    setGuardado(inicial(destino))
     onTransacao(destino)
-  }
-
-  const executar = (e: FormEvent) => {
-    e.preventDefault()
-    if (!comando.trim()) return
-    const resposta = resolverComando(comando, dados.poderes)
-    if (!resposta.ok) return mudar({ aviso: resposta.aviso })
-    setComando('')
-    abrir(resposta.transacao.codigo)
   }
 
   const exibir = (linha: Linha | undefined) => {
@@ -72,7 +71,8 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
     if (lido) setGuardado((g) => ({ ...g, aviso: 'Lista atualizada.' }))
   }
 
-  const excel = () => baixar(`warefly-${codigo}-${hojeISO()}.csv`, paraCsv(tela.colunas, visiveis))
+  const nomeDoArquivo = permitidas.find((t) => t.codigo === codigo)!.aba
+  const excel = () => baixar(`warefly-${nomeDoArquivo}-${hojeISO()}.csv`, paraCsv(tela.colunas, visiveis))
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -102,17 +102,27 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
 
   const carregando = dados.carregando && !tela.linhas.length
   const semLinhas = tela.linhas.length
-    ? 'Nada encontrado nessa busca.'
+    ? 'Nada encontrado nessa busca ou filtro.'
     : dados.erro
       ? 'Não foi possível carregar o almoxarifado.'
       : tela.vazio
   return (
     <div className="sap" ref={raiz}>
-      <form className="sap-comando" onSubmit={executar}>
-        <label htmlFor="sap-transacao">Transação</label>
-        <input id="sap-transacao" className="mono" value={comando} onChange={(e) => setComando(e.target.value)} placeholder={codigo} autoComplete="off" spellCheck={false} />
-        <button type="submit">Enter</button>
-        <span className="sap-divisor" aria-hidden="true" />
+      <div className="sap-ferramentas">
+        {podeRetirar && (
+          <button
+            type="button"
+            className="sap-novo"
+            onClick={() => {
+              if (!bloqueado) onExibir({ janela: { tipo: 'novaRetirada' } })
+            }}
+          >
+            <span className="sap-mais">
+              <Icone nome="mais" />
+            </span>
+            Nova retirada
+          </button>
+        )}
         <button type="button" title="F8" onClick={() => void atualizar()}>
           Atualizar <kbd aria-hidden="true">F8</kbd>
         </button>
@@ -131,13 +141,13 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
         <button type="button" disabled={!visiveis.length} onClick={excel}>
           Excel
         </button>
-      </form>
+      </div>
 
       <div className="sap-corpo">
-        <nav className="sap-menu" aria-label="Menu de transações">
+        <nav className="sap-menu" aria-label="Telas">
           {permitidas.map((t) => (
             <button key={t.codigo} type="button" aria-current={t.codigo === codigo ? 'page' : undefined} onClick={() => abrir(t.codigo)}>
-              <span className="mono">{t.codigo}</span> <span>{t.nome}</span>
+              {t.nome}
             </button>
           ))}
         </nav>
@@ -150,7 +160,7 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
             {tela.opcoes.length > 0 && (
               <>
                 <label htmlFor="sap-opcao">{tela.rotuloOpcao}</label>
-                <select id="sap-opcao" value={tela.opcao} onChange={(e) => mudar({ opcao: e.target.value, marcada: null })}>
+                <select id="sap-opcao" value={tela.opcao} onChange={(e) => mudar({ opcao: e.target.value, marcada: null, filtros: {} })}>
                   {tela.opcoes.map((o) => (
                     <option key={o.id} value={o.id}>
                       {o.rotulo}
@@ -158,6 +168,11 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
                   ))}
                 </select>
               </>
+            )}
+            {filtrando && (
+              <button type="button" onClick={() => mudar({ filtros: {} })}>
+                Limpar filtros
+              </button>
             )}
             <span className="sap-contagem">
               {visiveis.length} {visiveis.length === 1 ? 'registro' : 'registros'}
@@ -185,6 +200,9 @@ export function VisaoSap({ transacao, onTransacao, onExibir, onGuia, bloqueado, 
               linhas={visiveis}
               ordem={estado.ordem}
               onOrdenar={(coluna) => mudar({ ordem: proximaOrdem(estado.ordem, coluna) })}
+              filtros={estado.filtros}
+              valores={valores}
+              onFiltrar={(coluna, m) => mudar({ filtros: { ...estado.filtros, [coluna]: m } })}
               marcada={marcada?.id ?? null}
               onMarcar={(id) => mudar({ marcada: id })}
               onExibir={exibir}

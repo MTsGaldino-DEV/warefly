@@ -1,4 +1,4 @@
-/** Busca, ordenação e exportação da tabela da visão SAP. */
+/** Busca, filtro por coluna, ordenação e exportação da tabela da visão SAP. */
 import { dataOrdenavel } from '../modelo'
 
 export type Valor = string | number
@@ -15,6 +15,22 @@ export function filtrar<L extends LinhaBase>(linhas: L[], busca: string): L[] {
   const termo = semAcento(busca.trim())
   if (!termo) return linhas
   return linhas.filter((l) => semAcento([...Object.values(l.celulas).map(textoDe), l.busca ?? ''].join('\n')).includes(termo))
+}
+
+/** Valores marcados em cada coluna; coluna sem nada marcado não filtra. */
+export type Filtros = Record<string, string[]>
+
+const exibido = <L extends LinhaBase>(l: L, coluna: string) => textoDe(l.celulas[coluna] ?? '')
+
+export function filtrarColunas<L extends LinhaBase>(linhas: L[], filtros: Filtros): L[] {
+  const ativos = Object.entries(filtros).filter(([, marcados]) => marcados.length)
+  if (!ativos.length) return linhas
+  return linhas.filter((l) => ativos.every(([coluna, marcados]) => marcados.includes(exibido(l, coluna))))
+}
+
+/** Os valores que a coluna tem nessas linhas, sem repetir e na ordem da própria coluna. */
+export function valoresDaColuna<L extends LinhaBase>(linhas: L[], coluna: Coluna): string[] {
+  return [...new Set(ordenar(linhas, [coluna], { coluna: coluna.id, sentido: 1 }).map((l) => exibido(l, coluna.id)))]
 }
 
 /** Célula sem valor para ordenar: vai para o fim nos dois sentidos. */
