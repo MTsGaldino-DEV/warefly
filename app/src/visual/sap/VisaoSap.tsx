@@ -11,6 +11,7 @@ import { Icone } from '../Paineis'
 import { GradeAlv } from './GradeAlv'
 import { filtrar, filtrarColunas, ordenar, paraCsv, proximaOrdem, valoresDaColuna, type Coluna, type Filtros, type Ordem } from './grade'
 import './sap.css'
+import './janelas.css'
 import { montarTela, type Alvo, type Linha } from './telas'
 import { transacoesDoCargo, type CodigoTransacao } from './transacoes'
 

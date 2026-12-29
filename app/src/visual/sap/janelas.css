@@ -1,0 +1,67 @@
+/*
+ * Janelas e gaveta abertas na visão SAP, no jeito do SAP GUI. São os mesmos formulários da panorâmica:
+ * aqui só muda a aparência, e só enquanto a visão SAP está ligada.
+ */
+.armazem.modo-sap :is(.janela, .gaveta) {
+  background: var(--superficie);
+  border: 1px solid color-mix(in srgb, var(--cor-marca) 55%, var(--superficie-elevada));
+  border-radius: 0;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--cor-estrutura) 24%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-size: var(--tam-tabela);
+}
+/* Cantos retos em tudo; os pontos de situação continuam redondos. */
+.armazem.modo-sap :is(.janela, .gaveta) *:not(.ponto) { border-radius: 0; }
+.armazem.modo-sap :is(.janela, .gaveta) select::picker(select) { border-radius: 0; }
+
+/* Barra de título */
+.armazem.modo-sap :is(.janela-cab, .gaveta-cab) { align-items: center; gap: var(--esp-4); padding: var(--esp-2) var(--esp-5); background: color-mix(in srgb, var(--cor-marca) 22%, var(--superficie-elevada)); border-bottom: 1px solid var(--borda-forte); }
+.armazem.modo-sap .quadro-icone.grande { width: 22px; height: 22px; background: transparent; box-shadow: none; }
+.armazem.modo-sap :is(.janela-titulo, .gaveta-titulo) { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: var(--esp-5); padding: 0; }
+.armazem.modo-sap :is(.janela-titulo, .gaveta-titulo) h2 { margin: 0; font-size: var(--tam-peq); font-weight: var(--peso-forte); }
+.armazem.modo-sap .gaveta { top: 0; right: 0; bottom: 0; gap: 0; padding: 0; }
+.armazem.modo-sap .gaveta-corpo { gap: var(--esp-4); padding: var(--esp-5); }
+
+/* Corpo */
+.armazem.modo-sap .janela-corpo { gap: var(--esp-5); padding: var(--esp-5) var(--esp-6) var(--esp-6); }
+.armazem.modo-sap :is(.janela-principal, .janela-lateral) { gap: var(--esp-4); }
+.armazem.modo-sap :is(.cartao-resumo, .campo-v2, .bloco-numero, .resumo-base > div, .linha-cartao, .linha-estoque, .cartao-v2) { padding: var(--esp-4) var(--esp-5); background: var(--superficie-elevada); border: 1px solid var(--borda-forte); box-shadow: none; }
+
+/* Tabelas com o cabeçalho e as linhas alternadas da grade */
+.armazem.modo-sap :is(.tabela-detalhe, .tabela-itens) { padding: 0; background: var(--superficie-elevada); border: 1px solid var(--borda-forte); box-shadow: none; }
+.armazem.modo-sap :is(.linha-detalhe, .linha-itens) { padding: var(--esp-2) var(--esp-4); border-bottom: 1px solid var(--borda); }
+.armazem.modo-sap :is(.linha-detalhe, .linha-itens):nth-child(even) { background: color-mix(in srgb, var(--cor-neutra) 7%, var(--superficie-elevada)); }
+.armazem.modo-sap :is(.linha-detalhe, .linha-itens).cab { background: color-mix(in srgb, var(--cor-marca) 14%, var(--superficie-elevada)); font-size: var(--tam-tabela); font-weight: var(--peso-forte); color: var(--texto); }
+
+/* Campos */
+.armazem.modo-sap :is(.janela, .gaveta) :is(.campo-texto, .campo-bloco textarea, .seletor-v2, .busca-v2, .celula-qtd input) { min-height: 28px; border: 1px solid var(--borda-forte); font-size: var(--tam-tabela); }
+.armazem.modo-sap .campo-texto.grande { min-height: 30px; }
+.armazem.modo-sap .sugestoes { border: 1px solid var(--borda-forte); }
+
+/* Botões */
+.armazem.modo-sap :is(.janela, .gaveta) .botao-v2 { min-height: 30px; padding: var(--esp-2) var(--esp-6); border: 1px solid color-mix(in srgb, var(--cor-marca) 70%, black); font-size: var(--tam-tabela); }
+.armazem.modo-sap :is(.janela, .gaveta) .botao-v2.claro { border-color: var(--borda-forte); box-shadow: none; }
+.armazem.modo-sap :is(.janela, .gaveta) :is(.mini-botao, .chip-v2) { border-color: var(--borda-forte); box-shadow: none; background: var(--superficie-elevada); }
+.armazem.modo-sap :is(.janela, .gaveta) .chip-v2[aria-pressed='true'] { background: color-mix(in srgb, var(--cor-marca) 24%, var(--superficie-elevada)); }
+
+/* Busca dentro da janela: o campo global é alto; aqui fica na altura dos outros. */
+.armazem.modo-sap :is(.janela, .gaveta) .busca-v2 { padding: 0 var(--esp-4); }
+.armazem.modo-sap :is(.janela, .gaveta) .busca-v2 input { min-height: 0; padding: var(--esp-1) 0; border: 0; font-size: var(--tam-tabela); }
+
+/* Matriz de estoque por local */
+.armazem.modo-sap .tabela-matriz-rolagem { border: 1px solid var(--borda-forte); }
+.armazem.modo-sap .tabela-matriz { font-size: var(--tam-tabela); }
+.armazem.modo-sap .tabela-matriz :is(th, td) { padding: var(--esp-1) var(--esp-4); border-right: 1px solid var(--borda); }
+.armazem.modo-sap .tabela-matriz thead th { background: color-mix(in srgb, var(--cor-marca) 14%, var(--superficie-elevada)); font-size: var(--tam-tabela); font-weight: var(--peso-forte); color: var(--texto); }
+.armazem.modo-sap .tabela-matriz tbody tr:nth-child(even) :is(th, td) { background: color-mix(in srgb, var(--cor-neutra) 7%, var(--superficie-elevada)); }
+
+/* Nas tabelas com botão no cabeçalho, ele não vira botão de janela. */
+.armazem.modo-sap .tabela-matriz .link-coluna { font: inherit; }
+
+/* Celular: o resumo desce para baixo do formulário em vez de espremê-lo. */
+@media (max-width: 800px) {
+  .armazem.modo-sap .janela-corpo.duas-colunas { flex-direction: column; align-items: stretch; }
+  .armazem.modo-sap .janela-corpo.duas-colunas > * { flex: none; }
+  .armazem.modo-sap .janela-lateral { position: static; width: auto; }
+}
