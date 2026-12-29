@@ -1117,9 +1117,19 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
 /* Cartões de gráfico: rótulos numa linha só; em tela baixa, sem legenda para não cobrir o mapa */
 .cartao-grafico .rotulo-trilho > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cartao-grafico .numero-grande .unidade { white-space: nowrap; }
+/* No cartão do supervisor os indicadores do cabeçalho não cabem lado a lado: um por linha. */
+.cartao-grafico .indicadores { flex-direction: column; justify-content: flex-start; gap: var(--esp-8); }
+.cartao-grafico .indicador { justify-content: space-between; }
+/* Abaixo do mínimo: a lista encurta com a altura da tela para os cartões não cobrirem as bases no mapa. */
+@media (max-height: 960px) {
+  .cartao-grafico .lista-minimo li:nth-child(n + 7) { display: none; }
+}
 @media (max-height: 820px) {
   .cartao-grafico { padding: var(--esp-6) var(--esp-8); gap: var(--esp-3); }
   .cartao-grafico .legenda-grafico { display: none; }
   .cartao-grafico .rotulo-trilho { margin-bottom: var(--esp-2); }
+  .cartao-grafico .lista-minimo li:nth-child(n + 5) { display: none; }
+  .cartao-grafico .indicadores { gap: var(--esp-4); }
+  .cartao-grafico .barras { height: 28px; }
 }
 .lancar-aplicado .dupla-botoes .campo-bloco:last-child { flex: 1; }
