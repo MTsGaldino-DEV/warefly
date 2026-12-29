@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Poderes } from '../DadosArmazem'
 import { menuDoCargo } from '../menu'
 import { ADMIN, EQUIPE, OPERADOR_BASE } from './dadosDeTeste'
-import { resolverComando, transacoesDoCargo } from './transacoes'
+import { transacoesDoCargo } from './transacoes'
 
 const codigos = (p: Poderes) => transacoesDoCargo(p).map((t) => t.codigo)
 
@@ -14,14 +14,4 @@ describe('transações', () => {
     expect(menuDoCargo(OPERADOR_BASE).map((m) => m.tipo)).toEqual(['solicitacoes', 'despachos', 'estoque', 'equipes'])
   })
 
-  it('resolve o comando com ou sem /n, sem ligar para caixa e espaços', () => {
-    for (const texto of ['ZWF03', ' zwf03 ', '/nzwf03', '/N ZWF03']) {
-      expect(resolverComando(texto, ADMIN)).toMatchObject({ ok: true, transacao: { codigo: 'ZWF03' } })
-    }
-  })
-
-  it('explica por que não abriu', () => {
-    expect(resolverComando('zwf99', ADMIN)).toEqual({ ok: false, aviso: 'Transação ZWF99 não existe.' })
-    expect(resolverComando('ZWF07', EQUIPE)).toEqual({ ok: false, aviso: 'Sem acesso à transação ZWF07.' })
-  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filtrar, ordenar, paraCsv, proximaOrdem, type Coluna, type LinhaBase } from './grade'
+import { filtrar, filtrarColunas, ordenar, paraCsv, proximaOrdem, valoresDaColuna, type Coluna, type LinhaBase } from './grade'
 
 const colunas: Coluna[] = [{ id: 'm', titulo: 'Material' }, { id: 's', titulo: 'Saldo', num: true }, { id: 'd', titulo: 'Data', data: true }]
 const linhas: LinhaBase[] = [
@@ -10,6 +10,19 @@ const linhas: LinhaBase[] = [
 const ids = (l: LinhaBase[]) => l.map((x) => x.id)
 
 describe('grade', () => {
+  it('filtro de coluna: só ficam os valores marcados; nada marcado é tudo', () => {
+    expect(ids(filtrarColunas(linhas, {}))).toEqual(['a', 'b', 'c'])
+    expect(ids(filtrarColunas(linhas, { m: [] }))).toEqual(['a', 'b', 'c'])
+    expect(ids(filtrarColunas(linhas, { m: ['Alça', 'Elo'] }))).toEqual(['b', 'c'])
+    expect(ids(filtrarColunas(linhas, { m: ['Alça', 'Elo'], s: ['38'] }))).toEqual(['b'])
+    expect(ids(filtrarColunas(linhas, { s: ['4.200'] }))).toEqual(['a'])
+  })
+
+  it('lista os valores da coluna sem repetir, na ordem da própria coluna', () => {
+    expect(valoresDaColuna([...linhas, linhas[0]], colunas[1])).toEqual(['38', '4.200', '—'])
+    expect(valoresDaColuna(linhas, colunas[0])).toEqual(['Alça', 'Cabo de alumínio', 'Elo'])
+  })
+
   it('busca sem ligar para acento, caixa, e acha pelo texto extra', () => {
     expect(ids(filtrar(linhas, 'ALUMINIO'))).toEqual(['a'])
     expect(ids(filtrar(linhas, '4.200'))).toEqual(['a'])

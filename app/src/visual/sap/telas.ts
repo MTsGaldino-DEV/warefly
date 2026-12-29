@@ -124,11 +124,10 @@ const solicitacoes: Montagem = (_, { poderes, solicitacoes }) => {
 
 const LISTAS_DE_DESPACHO = [{ id: 'local', rotulo: 'Retirada no local' }, { id: 'bases', rotulo: 'Para bases' }]
 
-const retiradasNoLocal = ({ poderes, retiradas, equipes, colaboradores }: ContextoTela) =>
+const retiradasNoLocal = ({ retiradas, equipes, colaboradores }: ContextoTela) =>
   tela({
     titulo: 'Despachos',
     acoes: [
-      ...(poderes.opera211 || poderes.bases.length ? [{ rotulo: 'Nova retirada', alvo: { janela: { tipo: 'novaRetirada' as const } } }] : []),
       { rotulo: 'Histórico de retiradas', alvo: { janela: { tipo: 'historicoRetiradas' } } },
     ],
     vazio: 'Nenhuma retirada no local.',

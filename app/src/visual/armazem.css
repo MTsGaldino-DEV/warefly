@@ -150,7 +150,6 @@
   .armazem-acoes { margin-left: auto; }
   .armazem-menu { order: 3; width: 100%; overflow-x: auto; justify-content: safe center; }
   .armazem-menu .pilula { flex: none; }
-  .armazem-menu-vazio { display: none; }
 }
 
 /* Cabeçalho: título, indicadores, ferramentas */

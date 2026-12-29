@@ -1,6 +1,7 @@
-/** Tabela densa da visão SAP: cabeçalho ordena, um clique marca, duplo clique ou Enter exibe. */
+/** Tabela densa da visão SAP: cabeçalho ordena e filtra, um clique marca, duplo clique ou Enter exibe. */
 import type { KeyboardEvent } from 'react'
-import { textoDe, type Coluna, type Ordem } from './grade'
+import { FiltroColuna } from './FiltroColuna'
+import { textoDe, type Coluna, type Filtros, type Ordem } from './grade'
 import type { Linha } from './telas'
 
 type Props = {
@@ -9,6 +10,9 @@ type Props = {
   linhas: Linha[]
   ordem: Ordem
   onOrdenar: (coluna: string) => void
+  filtros: Filtros
+  valores: (coluna: Coluna) => string[]
+  onFiltrar: (coluna: string, marcados: string[]) => void
   marcada: string | null
   onMarcar: (id: string) => void
   onExibir: (linha: Linha) => void
@@ -16,7 +20,7 @@ type Props = {
 
 const classeDe = (c: Coluna) => [c.num && 'num', c.mono && 'mono'].filter(Boolean).join(' ') || undefined
 
-export function GradeAlv({ rotulo, colunas, linhas, ordem, onOrdenar, marcada, onMarcar, onExibir }: Props) {
+export function GradeAlv({ rotulo, colunas, linhas, ordem, onOrdenar, filtros, valores, onFiltrar, marcada, onMarcar, onExibir }: Props) {
   const tecla = (e: KeyboardEvent<HTMLTableRowElement>, i: number) => {
     if (e.key === 'Enter') {
       e.preventDefault()
@@ -41,10 +45,13 @@ export function GradeAlv({ rotulo, colunas, linhas, ordem, onOrdenar, marcada, o
             const sentido = ordem?.coluna === c.id ? ordem.sentido : 0
             return (
               <th key={c.id} scope="col" className={c.num ? 'num' : undefined} aria-sort={sentido === 1 ? 'ascending' : sentido === -1 ? 'descending' : 'none'}>
-                <button type="button" onClick={() => onOrdenar(c.id)}>
-                  {c.titulo}
-                  <span aria-hidden="true">{sentido === 1 ? ' ▲' : sentido === -1 ? ' ▼' : ''}</span>
-                </button>
+                <div className="sap-th">
+                  <button type="button" onClick={() => onOrdenar(c.id)}>
+                    {c.titulo}
+                    <span aria-hidden="true">{sentido === 1 ? ' ▲' : sentido === -1 ? ' ▼' : ''}</span>
+                  </button>
+                  <FiltroColuna titulo={c.titulo} valores={() => valores(c)} marcados={filtros[c.id] ?? []} onMarcar={(m) => onFiltrar(c.id, m)} />
+                </div>
               </th>
             )
           })}
