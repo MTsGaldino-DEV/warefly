@@ -60,3 +60,31 @@ describe('ZWF04 separação', () => {
     expect(m.linhas[0].exibir).toBeUndefined()
   })
 })
+
+describe('ZWF05 reservas', () => {
+  it('mostra percentual e status, com o detalhe na gaveta', () => {
+    const t = montarTela('ZWF05', null, ctxDeTeste())
+    expect(t.linhas[0].celulas).toMatchObject({ numero: '900001', comSaldo: 1, materiais: 1, retirado: 25, status: 'Ativa' })
+    expect(t.linhas[0].exibir).toEqual({ gaveta: { tipo: 'reserva', numero: '900001' } })
+    expect(rotulos(t)).toEqual(['Importar planilha do SAP', 'Comparar reservas'])
+    expect(rotulos(montarTela('ZWF05', null, ctxDeTeste({ poderes: OPERADOR_211 })))).toEqual(['Comparar reservas'])
+  })
+})
+
+describe('ZWF06 equipes', () => {
+  it('busca por matrícula e só a gestão cadastra', () => {
+    const t = montarTela('ZWF06', null, ctxDeTeste())
+    expect(t.linhas[0].celulas).toMatchObject({ equipe: 'GV-01', integrantes: 'Pessoa Teste', placa: 'sem placa' })
+    expect(t.linhas[0].busca).toContain('123')
+    expect(rotulos(t)).toEqual(['Nova equipe'])
+    expect(rotulos(montarTela('ZWF06', null, ctxDeTeste({ poderes: OPERADOR_BASE })))).toEqual([])
+  })
+})
+
+describe('ZWF07 divergências', () => {
+  it('abre o despacho do documento', () => {
+    const t = montarTela('ZWF07', null, ctxDeTeste())
+    expect(t.linhas[0].exibir).toMatchObject({ janela: { tipo: 'despacho', despacho: { numero: 'REM-000001' } } })
+    expect(montarTela('ZWF07', null, ctxDeTeste({ despachos: [] })).linhas[0].exibir).toBeUndefined()
+  })
+})

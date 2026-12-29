@@ -2,7 +2,7 @@
 import type { DadosArmazem, Poderes } from '../DadosArmazem'
 import type { DocumentoGuia } from '../Guia'
 import type { ConteudoGaveta, ConteudoJanela } from '../Paineis'
-import { aCaminho, capacidade, colaborador, consolidarSeparacao, filaDoCargo, nivelDoItem, nomeLocal, RECURSOS, type NivelItem, type Solicitacao } from '../modelo'
+import { aCaminho, capacidade, colaborador, consolidarSeparacao, filaDoCargo, nivelDoItem, nomeLocal, RECURSOS, saldoReserva, type NivelItem, type Solicitacao } from '../modelo'
 import { ROTULO_SITUACAO, TEXTO_CAPACIDADE, TEXTO_NIVEL } from '../rotulos'
 import type { Coluna, LinhaBase } from './grade'
 import type { CodigoTransacao } from './transacoes'
@@ -255,10 +255,111 @@ const separacao: Montagem = (pedida, { poderes, solicitacoes }) => {
   }
 }
 
-const MONTAGENS: Partial<Record<CodigoTransacao, Montagem>> = { ZWF01: estoque, ZWF02: solicitacoes, ZWF03: despachos, ZWF04: separacao }
+const CARTEIRAS = [{ id: 'ativas', rotulo: 'Ativas' }, { id: 'arquivadas', rotulo: 'Arquivadas' }]
+
+const reservas: Montagem = (pedida, { poderes, reservas, reservasArquivadas }) => {
+  const opcao = escolher(pedida, CARTEIRAS)
+  const arquivadas = opcao === 'arquivadas'
+  const acoes: Acao[] = []
+  if (poderes.importaReservas) acoes.push({ rotulo: 'Importar planilha do SAP', alvo: { janela: { tipo: 'importarReservas' } } })
+  acoes.push({ rotulo: 'Comparar reservas', alvo: { janela: { tipo: 'reservas' } } })
+  return tela({
+    titulo: 'Reservas CEMIG',
+    rotuloOpcao: 'Reservas',
+    opcoes: CARTEIRAS,
+    opcao,
+    acoes,
+    vazio: arquivadas ? 'Nenhuma reserva arquivada.' : 'Nenhuma reserva CEMIG ativa.',
+    colunas: [
+      { id: 'numero', titulo: 'Reserva', mono: true },
+      { id: 'aberta', titulo: 'Aberta', data: true },
+      { id: 'dias', titulo: 'Dias', num: true },
+      { id: 'comSaldo', titulo: 'Com saldo', num: true },
+      { id: 'materiais', titulo: 'Materiais', num: true },
+      { id: 'retirado', titulo: '% retirado', num: true },
+      { id: 'status', titulo: 'Status' },
+    ],
+    linhas: (arquivadas ? reservasArquivadas : reservas).map((r) => {
+      const autorizado = r.itens.reduce((soma, i) => soma + i.autorizado, 0)
+      const retirado = r.itens.reduce((soma, i) => soma + i.retirado, 0)
+      return {
+        id: r.numero,
+        celulas: {
+          numero: r.numero,
+          aberta: r.aberta,
+          dias: r.dias,
+          comSaldo: r.itens.filter((i) => saldoReserva(i) > 0).length,
+          materiais: r.itens.length,
+          retirado: autorizado ? Math.round((retirado / autorizado) * 100) : 0,
+          status: arquivadas ? 'Arquivada' : r.alerta ? `Aberta há ${r.dias} dias` : 'Ativa',
+        },
+        busca: r.itens.map((i) => `${i.codigo} ${i.material}`).join(' '),
+        tom: !arquivadas && r.alerta ? 'alerta' : undefined,
+        exibir: { gaveta: { tipo: 'reserva', numero: r.numero } },
+      }
+    }),
+  })
+}
+
+const equipes: Montagem = (_, { poderes, equipes, colaboradores }) =>
+  tela({
+    titulo: 'Equipes',
+    acoes: !poderes.gestao
+      ? []
+      : [RECURSOS.cadastroEquipe ? { rotulo: 'Nova equipe', alvo: { janela: { tipo: 'equipe' } } } : { rotulo: 'Cadastro de equipes', alvo: { rota: '/cadastros/equipes' } }],
+    vazio: 'Nenhuma equipe encontrada.',
+    colunas: [
+      { id: 'equipe', titulo: 'Equipe' },
+      { id: 'tipo', titulo: 'Tipo' },
+      { id: 'supervisor', titulo: 'Supervisor' },
+      { id: 'integrantes', titulo: 'Integrantes' },
+      { id: 'placa', titulo: 'Placa', mono: true },
+      { id: 'origem', titulo: 'Origem' },
+      { id: 'bases', titulo: 'Retira em' },
+    ],
+    linhas: equipes.map((e) => ({
+      id: e.id,
+      celulas: {
+        equipe: e.codigo,
+        tipo: e.tipo,
+        supervisor: e.supervisor,
+        integrantes: e.integrantes.length ? e.integrantes.map((m) => colaborador(m, colaboradores)?.nome ?? m).join(', ') : 'Sem integrantes vinculados',
+        placa: e.placa || 'sem placa',
+        origem: e.origem ? nomeLocal(e.origem) : '—',
+        bases: e.bases.length >= 11 ? 'todas as bases' : e.bases.length ? e.bases.join(', ') : 'nenhuma base',
+      },
+      busca: [...e.integrantes, e.origem ?? ''].join(' '),
+      exibir: { janela: { tipo: 'resumoEquipe', id: e.id } },
+    })),
+  })
+
+const divergencias: Montagem = (_, { divergencias, despachos }) =>
+  tela({
+    titulo: 'Divergências abertas',
+    vazio: 'Nenhuma divergência aberta.',
+    colunas: [
+      { id: 'material', titulo: 'Material' },
+      { id: 'motivo', titulo: 'Motivo' },
+      { id: 'documento', titulo: 'Documento', mono: true },
+      { id: 'base', titulo: 'Base' },
+      { id: 'qtd', titulo: 'Quantidade' },
+      { id: 'dias', titulo: 'Dias', num: true },
+    ],
+    linhas: divergencias.map((v) => {
+      const despacho = despachos.find((d) => d.numero === v.despacho)
+      return {
+        id: v.id,
+        celulas: { material: v.material, motivo: v.motivo, documento: v.despacho, base: nomeLocal(v.base), qtd: v.qtd, dias: v.dias },
+        tom: 'alerta',
+        exibir: despacho ? { janela: { tipo: 'despacho', despacho } } : undefined,
+      }
+    }),
+  })
+
+const MONTAGENS: Record<CodigoTransacao, Montagem> = {
+  ZWF01: estoque, ZWF02: solicitacoes, ZWF03: despachos, ZWF04: separacao, ZWF05: reservas, ZWF06: equipes, ZWF07: divergencias,
+}
 
 export function montarTela(codigo: CodigoTransacao, opcao: string | null, ctx: ContextoTela): Tela {
-  const montagem = MONTAGENS[codigo]
-  if (!montagem) throw new Error(`Transação ${codigo} sem tela.`)
-  return montagem(opcao, ctx)
+  return MONTAGENS[codigo](opcao, ctx)
 }
