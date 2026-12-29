@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { filaDoCargo } from '../modelo'
 import { ctxDeTeste } from './dadosDeTeste'
 import type { CodigoTransacao } from './transacoes'
 import { VisaoSap } from './VisaoSap'
@@ -42,6 +43,17 @@ describe('VisaoSap', () => {
     expect(titulo()).toBe('Despachos')
     expect(document.body.textContent).not.toMatch(/ZWF/)
     expect(screen.queryByLabelText('Transação')).toBeNull()
+  })
+
+  it('o menu mostra em Solicitações quantas estão pendentes', () => {
+    render(<Casca />)
+    const { solicitacoes, poderes } = ctxDeTeste()
+    const total = filaDoCargo(solicitacoes, poderes).length
+    expect(total).toBeGreaterThan(0)
+    const item = screen.getByRole('button', { name: 'Solicitações' })
+    expect(item.textContent).toBe(`Solicitações${total}`)
+    expect(item.title).toBe(`${total} solicitações pendentes`)
+    expect(screen.getByRole('button', { name: 'Despachos' }).textContent).toBe('Despachos')
   })
 
   it('outra transação começa sem a busca anterior', () => {

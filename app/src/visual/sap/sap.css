@@ -19,6 +19,8 @@
 .sap-menu { width: 13rem; flex: none; overflow: auto; padding: var(--esp-4) 0; background: var(--superficie-painel); border-right: 1px solid var(--borda-forte); }
 .sap .sap-menu button { display: flex; gap: var(--esp-4); width: 100%; border: 0; background: transparent; padding: var(--esp-2) var(--esp-6); text-align: left; }
 .sap .sap-menu button:hover { background: var(--menu-hover); }
+/* Pendências no item do menu, como notificação. */
+.sap .sap-menu .contador { display: grid; place-items: center; min-width: 17px; height: 17px; margin-left: auto; padding: 0 4px; border-radius: var(--raio-pilula); background: var(--st-alerta); color: #fff; font-size: 10.5px; font-weight: var(--peso-forte); line-height: 1; font-variant-numeric: tabular-nums; }
 .sap .sap-menu button[aria-current] { background: color-mix(in srgb, var(--cor-marca) 18%, var(--superficie-elevada)); font-weight: var(--peso-forte); }
 
 .sap-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--esp-4); padding: var(--esp-5) var(--esp-6); }
