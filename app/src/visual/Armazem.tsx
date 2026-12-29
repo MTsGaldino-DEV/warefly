@@ -105,10 +105,11 @@ function Inicio() {
     else if ('gaveta' in a) setGaveta(a.gaveta)
     else navegar(a.rota)
   }
-  const abrirDivergencias = () => {
-    if (visao !== 'sap') return setGaveta({ tipo: 'divergencias' })
+  // Cada solicitação da fila é uma notificação; o sino leva à lista delas.
+  const abrirSolicitacoes = () => {
+    if (visao !== 'sap') return setGaveta({ tipo: 'solicitacoes' })
     setGaveta(null)
-    setTransacao('ZWF07')
+    setTransacao('ZWF02')
   }
 
   return (
@@ -142,15 +143,19 @@ function Inicio() {
           )}
           <div className="armazem-acoes">
             <PilulaVisao visao={visao} onTrocar={trocarVisao} />
-            {poderes.veDivergencias && (
+            {!poderes.ehEquipe && (
               <button
                 type="button"
-                className={`botao-quadrado${divergencias.length ? ' com-aviso' : ''}`}
-                aria-label={divergencias.length ? `Avisos: ${divergencias.length} ${divergencias.length === 1 ? 'divergência aberta' : 'divergências abertas'}` : 'Avisos: nenhuma divergência aberta'}
-                onClick={abrirDivergencias}
+                className="botao-quadrado"
+                aria-label={fila.length ? `Notificações: ${fila.length} ${fila.length === 1 ? 'solicitação' : 'solicitações'} na fila` : 'Notificações: nenhuma solicitação na fila'}
+                onClick={abrirSolicitacoes}
               >
                 <Icone nome="sino" />
-                {divergencias.length > 0 && <span className="bolinha" aria-hidden="true" />}
+                {fila.length > 0 && (
+                  <span className="contador" aria-hidden="true">
+                    {fila.length}
+                  </span>
+                )}
               </button>
             )}
             <div className="conta-v2">

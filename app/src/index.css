@@ -631,3 +631,11 @@ td.acoes-celula { text-align: right; white-space: nowrap; }
   height: 2px;
   background: var(--cor-operacao);
 }
+
+/* Lista de seleção aberta por um campo: dentro de janela ela empurra o resto, para não ser cortada. */
+.janela .busca-resultados.lista-escolha { position: static; max-height: 260px; margin-top: var(--esp-2); }
+.sugestoes.lista-escolha { position: static; max-height: 260px; overflow-y: auto; margin-top: var(--esp-2); }
+.lista-escolha button[aria-selected='true'] { background: var(--marca-suave); }
+.busca-resultados.colaboradores button, .lista-cab { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: var(--esp-4); align-items: center; }
+.lista-cab { position: sticky; top: calc(var(--esp-3) * -1); padding: var(--esp-2) var(--esp-5); background: var(--superficie-elevada); border-bottom: 1px solid var(--borda-forte); font-size: var(--tam-legenda); font-weight: var(--peso-forte); }
+.lista-vazia { margin: 0; padding: var(--esp-4) var(--esp-5); color: var(--texto-2); font-size: var(--tam-peq); }

@@ -47,14 +47,22 @@
 .botao-quadrado:hover:not(:disabled) { background: var(--superficie-elevada); color: var(--cor-estrutura); box-shadow: var(--sombra-suave); }
 .botao-quadrado:disabled { opacity: .45; cursor: default; }
 .botao-quadrado.peq { width: 28px; height: 28px; border-radius: var(--esp-4); }
-.botao-quadrado .bolinha {
+.botao-quadrado .contador {
   position: absolute;
-  top: 8px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
   border-radius: var(--raio-pilula);
   background: var(--st-alerta);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: var(--peso-forte);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   box-shadow: 0 0 0 2px var(--superficie);
 }
 .ponto { width: 6px; height: 6px; border-radius: var(--raio-pilula); flex: none; display: inline-block; background: var(--st-neutro); }

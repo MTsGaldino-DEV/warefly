@@ -106,7 +106,7 @@ test('retirada no balcão grava no banco e fica pendente até anexar o termo ass
   await entrar(page, 'carlos')
   await page.getByRole('tab', { name: /Retirada no local/ }).click()
   await page.getByRole('button', { name: 'Nova retirada' }).click()
-  await page.getByLabel('Matrícula de quem retira').fill('52210')
+  await page.getByLabel('Matrícula de quem está retirando').fill('52210')
   await expect(page.getByText(/MOTO E2E/).first()).toBeVisible()
   await page.getByPlaceholder('Adicionar material: digite nome ou código').fill('fita')
   await page.getByRole('option', { name: /FITA ISOLANTE E2E/ }).click()
