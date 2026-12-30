@@ -14,6 +14,7 @@ import { ImportarMateriais } from './pages/admin/ImportarMateriais'
 import { AdminMateriais, AdminUnidades } from './pages/admin/Materiais'
 import { SaldoInicial } from './pages/admin/SaldoInicial'
 import { Sobre } from './pages/admin/Sobre'
+import { VisaoGeral } from './pages/admin/VisaoGeral'
 import { RequisicaoMaterial } from './pages/automacao/RequisicaoMaterial'
 import { AdminUsuarios } from './pages/admin/Usuarios'
 import { Login } from './pages/Login'
@@ -63,25 +64,26 @@ export default function App() {
               }
             >
               <Route index element={<Armazem />} />
-              <Route path="cadastros/motivos" element={<MotivosReducao />} />
-              <Route path="cadastros/equipes" element={<Equipes />} />
-              <Route path="cadastros/equipes/importar" element={<ImportarEquipes />} />
-              <Route path="cadastros/grupos" element={<SoAdmin><Grupos /></SoAdmin>} />
-              <Route path="admin/almoxarifados" element={<SoAdmin><AdminAlmoxarifados /></SoAdmin>} />
-              <Route path="admin/materiais" element={<SoAdmin><AdminMateriais /></SoAdmin>} />
-              <Route path="admin/materiais/importar" element={<SoAdmin><ImportarMateriais /></SoAdmin>} />
-              <Route path="admin/unidades" element={<SoAdmin><AdminUnidades /></SoAdmin>} />
-              <Route path="admin/saldo-inicial" element={<SoAdmin><SaldoInicial /></SoAdmin>} />
-              {/* Administração: admin vê tudo; a gestora, só o Inventário (a própria tela filtra). */}
-              <Route path="admin" element={<Administracao />}>
-                <Route path="inventario" element={<Inventario />} />
-                <Route path="logs" element={<Logs />} />
-                <Route path="motivos" element={<MotivosReducao />} />
-                <Route path="minimos" element={<Minimos />} />
-                <Route path="usuarios" element={<SoAdmin><AdminUsuarios /></SoAdmin>} />
-                <Route path="automacoes" element={<Automacoes />} />
-                <Route path="automacoes/requisicao-material" element={<RequisicaoMaterial />} />
-                <Route path="sobre" element={<Sobre />} />
+              {/* Administração e cadastros dividem a moldura com o menu lateral. */}
+              <Route element={<Administracao />}>
+                <Route path="admin" element={<VisaoGeral />} />
+                <Route path="admin/usuarios" element={<SoAdmin><AdminUsuarios /></SoAdmin>} />
+                <Route path="cadastros/equipes" element={<Equipes />} />
+                <Route path="cadastros/equipes/importar" element={<ImportarEquipes />} />
+                <Route path="cadastros/grupos" element={<SoAdmin><Grupos /></SoAdmin>} />
+                <Route path="admin/materiais" element={<SoAdmin><AdminMateriais /></SoAdmin>} />
+                <Route path="admin/materiais/importar" element={<SoAdmin><ImportarMateriais /></SoAdmin>} />
+                <Route path="admin/saldo-inicial" element={<SoAdmin><SaldoInicial /></SoAdmin>} />
+                <Route path="admin/minimos" element={<Minimos />} />
+                <Route path="admin/unidades" element={<SoAdmin><AdminUnidades /></SoAdmin>} />
+                <Route path="admin/almoxarifados" element={<SoAdmin><AdminAlmoxarifados /></SoAdmin>} />
+                <Route path="admin/inventario" element={<Inventario />} />
+                <Route path="admin/automacoes" element={<Automacoes />} />
+                <Route path="admin/automacoes/requisicao-material" element={<RequisicaoMaterial />} />
+                <Route path="admin/logs" element={<Logs />} />
+                <Route path="admin/motivos" element={<MotivosReducao />} />
+                <Route path="cadastros/motivos" element={<MotivosReducao />} />
+                <Route path="admin/sobre" element={<Sobre />} />
               </Route>
               {/* Endereço antigo da automação, antes da Administração. */}
               <Route path="automacao/requisicao-material" element={<Navigate to="/admin/automacoes/requisicao-material" replace />} />

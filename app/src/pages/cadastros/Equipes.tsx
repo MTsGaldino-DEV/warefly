@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useSessao } from '../../auth/SessaoContext'
+import { Gaveta } from '../../components/Gaveta'
 import { SeletorLocais } from '../../components/SeletorLocais'
 import { Aviso, Campo, Carregando, PaginaTopo, Regiao, Vazio } from '../../components/ui'
 import {
@@ -38,7 +39,6 @@ export function Equipes() {
   const [erro, setErro] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
-  const formulario = useRef<HTMLFormElement>(null)
 
   const grupos = useMemo(() => consulta.dados?.grupos ?? [], [consulta.dados])
   const equipes = useMemo(() => consulta.dados?.equipes ?? [], [consulta.dados])
@@ -47,10 +47,6 @@ export function Equipes() {
   const visiveis = filtrarEquipes(equipes, { busca, grupoId, mostrarInativas })
   const blocos = agruparPorGrupo(visiveis, grupos)
   const inativas = equipes.filter((e) => !e.ativa).length
-
-  useEffect(() => {
-    if (edicao) formulario.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-  }, [edicao?.id, edicao?.titulo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!veEquipes) return <Vazio>As equipes aparecem para a gestão do almoxarifado, a gerência e quem é de alguma base.</Vazio>
 
@@ -151,7 +147,6 @@ export function Equipes() {
     <div className="pilha">
       <PaginaTopo
         titulo="Equipes"
-        trilha={['Cadastros', 'Equipes']}
         sub="Equipes do Zeus, ligadas ao grupo do supervisor, com os locais onde cada uma retira material. Retirar no 211 Geral não dá acesso ao estoque dele."
         acoes={
           mantemEquipes && (
@@ -170,8 +165,11 @@ export function Equipes() {
       <Aviso tipo="sucesso">{ok}</Aviso>
 
       {edicao && (
-        <form ref={formulario} className="cartao pilha" onSubmit={(e) => void salvar(e)} aria-label={edicao.titulo} noValidate>
-          <h2>{edicao.titulo}</h2>
+        <Gaveta titulo={edicao.titulo} onFechar={() => {
+          setEdicao(null)
+          limparMensagens()
+        }}>
+        <form className="pilha" onSubmit={(e) => void salvar(e)} aria-label={edicao.titulo} noValidate>
           <div className="grade-cartoes">
             <Campo rotulo="Código Zeus" ajuda="Não muda depois da primeira saída da equipe.">
               <input inputMode="numeric" value={edicao.form.codigo_zeus} onChange={(e) => mudar({ codigo_zeus: e.target.value })} />
@@ -249,6 +247,7 @@ export function Equipes() {
             </button>
           </div>
         </form>
+        </Gaveta>
       )}
 
       <div className="cartao linha-fim">

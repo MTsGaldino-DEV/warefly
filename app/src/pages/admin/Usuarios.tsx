@@ -1,12 +1,13 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useSessao } from "../../auth/SessaoContext";
+import { Gaveta } from "../../components/Gaveta";
 import {
   Aviso,
   Campo,
   Carregando,
   PaginaTopo,
   StatusBadge,
-  Vazio,
 } from "../../components/ui";
 import { mensagemErro } from "../../lib/erros";
 import { CARGOS, cargosDoUsuario, type Cargo } from "../../lib/perfis";
@@ -45,7 +46,12 @@ export function AdminUsuarios() {
   const { almoxarifados, recarregarPerfil, perfil: eu } = useSessao();
   const [selecionado, setSelecionado] = useState<string | "novo" | null>(null);
   const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  // A Visão geral abre a lista já filtrada por quem está sem cargo.
+  const [parametros] = useSearchParams();
+  const [filtro, setFiltro] = useState<Filtro>(
+    parametros.get("cargo") === "sem" ? "sem" : "todos",
+  );
+  const [abaInicial, setAbaInicial] = useState<Aba>("Dados");
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
@@ -105,6 +111,13 @@ export function AdminUsuarios() {
       ? (perfis.find((p) => p.id === selecionado) ?? null)
       : null;
 
+  function abrir(id: string | null, aba: Aba = "Dados") {
+    setErro(null);
+    setOk(null);
+    setAbaInicial(aba);
+    setSelecionado(id);
+  }
+
   async function executar(fn: () => Promise<unknown>, mensagem: string) {
     setErro(null);
     setOk(null);
@@ -124,11 +137,15 @@ export function AdminUsuarios() {
     <div className="pilha">
       <PaginaTopo
         titulo="Usuários"
-        trilha={["Administração", "Usuários"]}
         sub="Cadastro, senha e cargos de quem usa o Warefly. Um usuário pode somar cargos, como supervisor de um grupo e operador de base de outro."
+        acoes={
+          <button type="button" className="botao primario" onClick={() => abrir("novo")}>
+            Novo usuário
+          </button>
+        }
       />
-      <Aviso tipo="erro">{erro}</Aviso>
-      <Aviso tipo="sucesso">{ok}</Aviso>
+      <Aviso tipo="erro">{selecionado ? null : erro}</Aviso>
+      <Aviso tipo="sucesso">{selecionado ? null : ok}</Aviso>
       {consulta.carregando && <Carregando />}
       <Aviso tipo="erro">{consulta.erro}</Aviso>
 
@@ -156,21 +173,15 @@ export function AdminUsuarios() {
             <option value="inativos">Inativos</option>
           </select>
         </Campo>
-        <button
-          className="botao primario"
-          onClick={() => setSelecionado("novo")}
-        >
-          Novo usuário
-        </button>
       </div>
 
-      <div className="grade-2" style={{ alignItems: "start" }}>
-        <div className="tabela-envoltorio">
+      <div className="tabela-envoltorio">
           <table aria-label="Usuários">
             <thead>
               <tr>
                 <th>Nome</th>
                 <th>Cargos</th>
+                <th>Situação</th>
               </tr>
             </thead>
             <tbody>
@@ -178,11 +189,13 @@ export function AdminUsuarios() {
                 <tr
                   key={p.id}
                   className="clicavel"
-                  onClick={() => setSelecionado(p.id)}
+                  onClick={() => abrir(p.id)}
                   aria-selected={p.id === selecionado}
                 >
                   <td>
-                    {p.nome}
+                    <button type="button" className="botao-link">
+                      {p.nome}
+                    </button>
                     <div className="sec peq">
                       {p.email}
                       {(p.matricula || p.matricula_cemig) &&
@@ -191,9 +204,6 @@ export function AdminUsuarios() {
                   </td>
                   <td>
                     <div className="chips">
-                      {!p.ativo && (
-                        <StatusBadge tom="neutro">Inativo</StatusBadge>
-                      )}
                       {cargos.map((c) => (
                         <StatusBadge
                           key={c}
@@ -213,20 +223,27 @@ export function AdminUsuarios() {
                       )}
                     </div>
                   </td>
+                  <td>
+                    <StatusBadge tom={p.ativo ? "ok" : "neutro"}>
+                      {p.ativo ? "Ativo" : "Inativo"}
+                    </StatusBadge>
+                  </td>
                 </tr>
               ))}
               {!consulta.carregando && lista.length === 0 && (
                 <tr>
-                  <td colSpan={2} className="sec">
+                  <td colSpan={3} className="sec">
                     Nenhum usuário com esse filtro.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-        </div>
+      </div>
 
-        {selecionado === "novo" ? (
+      {selecionado === "novo" ? (
+        <Gaveta titulo="Novo usuário" onFechar={() => abrir(null)}>
+          <Aviso tipo="erro">{erro}</Aviso>
           <NovoUsuario
             onCriar={async (dados) => {
               let id: string | null = null;
@@ -235,13 +252,21 @@ export function AdminUsuarios() {
                   supabase.rpc("rpc_admin_criar_usuario", dados),
                 );
               }, `${dados.p_nome.trim()} cadastrado. Agora marque os cargos.`);
-              if (deu && id) setSelecionado(id);
+              if (deu && id) {
+                setAbaInicial("Cargos");
+                setSelecionado(id);
+              }
               return deu;
             }}
           />
-        ) : atual && dados ? (
+        </Gaveta>
+      ) : atual && dados ? (
+        <Gaveta titulo={atual.nome} sub={atual.email} onFechar={() => abrir(null)}>
+          <Aviso tipo="erro">{erro}</Aviso>
+          <Aviso tipo="sucesso">{ok}</Aviso>
           <DetalheUsuario
             key={atual.id}
+            abaInicial={abaInicial}
             perfil={atual}
             cargos={cargosDoUsuario(atual, ctx)}
             souEu={atual.id === eu?.id}
@@ -257,13 +282,14 @@ export function AdminUsuarios() {
             }
             executar={executar}
           />
-        ) : (
-          <Vazio>Escolha um usuário na lista ou cadastre um novo.</Vazio>
-        )}
-      </div>
+        </Gaveta>
+      ) : null}
     </div>
   );
 }
+
+const ABAS = ["Dados", "Cargos", "Senha"] as const;
+type Aba = (typeof ABAS)[number];
 
 type Executar = (
   fn: () => Promise<unknown>,
@@ -305,8 +331,7 @@ function NovoUsuario({
   }
 
   return (
-    <form className="cartao pilha" onSubmit={enviar} aria-label="Novo usuário">
-      <h2>Novo usuário</h2>
+    <form className="pilha" onSubmit={enviar} aria-label="Novo usuário">
       <p className="sec peq">
         A pessoa entra com o e-mail e a senha daqui. Os cargos você marca logo
         depois de cadastrar.
@@ -410,7 +435,9 @@ function DetalheUsuario({
   nomes,
   equipe,
   executar,
+  abaInicial,
 }: {
+  abaInicial: Aba;
   perfil: Perfil;
   cargos: Cargo[];
   souEu: boolean;
@@ -425,6 +452,7 @@ function DetalheUsuario({
   const [matricula, setMatricula] = useState(perfil.matricula ?? "");
   const [cemig, setCemig] = useState(perfil.matricula_cemig ?? "");
   const [senha, setSenha] = useState("");
+  const [aba, setAba] = useState<Aba>(abaInicial);
 
   const regionais = almoxarifados.filter(
     (a) => a.tipo === "regional" && a.ativo,
@@ -503,6 +531,22 @@ function DetalheUsuario({
 
   return (
     <div className="pilha">
+      <div className="nav-pilulas" role="tablist" aria-label="Partes do cadastro">
+        {ABAS.map((a) => (
+          <button
+            key={a}
+            type="button"
+            role="tab"
+            aria-selected={aba === a}
+            aria-pressed={aba === a}
+            onClick={() => setAba(a)}
+          >
+            {a}
+          </button>
+        ))}
+      </div>
+
+      {aba === "Dados" && (
       <form
         className="cartao pilha"
         aria-label="Cadastro"
@@ -511,13 +555,11 @@ function DetalheUsuario({
           void salvarCadastro();
         }}
       >
-        <div className="linha" style={{ justifyContent: "space-between" }}>
-          <h2>{perfil.nome}</h2>
+        <div>
           <StatusBadge tom={perfil.ativo ? "ok" : "neutro"}>
             {perfil.ativo ? "Ativo" : "Inativo"}
           </StatusBadge>
         </div>
-        <p className="sec peq">{perfil.email}</p>
         <div className="grade-2">
           <Campo rotulo="Nome">
             <input
@@ -558,9 +600,10 @@ function DetalheUsuario({
           </button>
         </div>
       </form>
+      )}
 
+      {aba === "Cargos" && (
       <section className="cartao pilha" aria-label="Cargos">
-        <h2>Cargos</h2>
         {!perfil.ativo && (
           <Aviso tipo="atencao">
             Usuário inativo: os cargos ficam guardados, mas ele não entra.
@@ -736,7 +779,9 @@ function DetalheUsuario({
           </p>
         </OpcaoCargo>
       </section>
+      )}
 
+      {aba === "Senha" && (
       <form
         className="cartao pilha"
         aria-label="Senha"
@@ -755,7 +800,6 @@ function DetalheUsuario({
           if (deu) setSenha("");
         }}
       >
-        <h2>Senha</h2>
         <CampoSenha rotulo="Nova senha" valor={senha} onMudar={setSenha} />
         <div className="acoes">
           <button
@@ -767,6 +811,7 @@ function DetalheUsuario({
           </button>
         </div>
       </form>
+      )}
     </div>
   );
 }
