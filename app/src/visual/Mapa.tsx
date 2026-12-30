@@ -41,6 +41,8 @@ import {
 } from './modelo'
 import { MOLA } from './movimento'
 import { Icone } from './Paineis'
+import { LARGURA_211, posicoesDoMapa } from './posicoesMapa'
+import { useTelaEstreita } from './telaEstreita'
 
 // ---------------------------------------------------------------------------
 // Posições: padrão definido aqui; o que a pessoa arrasta fica salvo só neste navegador.
@@ -74,15 +76,8 @@ function apagarPosicoes() {
   }
 }
 
-// Geometria padrão (unidades do mapa). Cada base tem 100 de largura; grupos separados por um respiro maior.
-const LARGURA_BASE = 100
-const PASSO_BASE = 105
-const RESPIRO_GRUPO = 60
 const Y_211 = 0
 const Y_TRONCO = 272
-const Y_GRUPO = 338
-const Y_BASE = 404
-const LARGURA_211 = 600
 const MEIA_JUNCAO = 8
 
 /** Até onde a vista pode ir (não deixa o mapa sumir da tela) e até onde as peças podem ser arrastadas. */
@@ -94,23 +89,6 @@ const LIMITE_PECAS: CoordinateExtent = [
   [-260, -160],
   [1600, 620],
 ]
-
-function posicoesBases(grupos: Grupo[]) {
-  const x: Partial<Record<CodigoBase, number>> = {}
-  const centroGrupo: Record<string, number> = {}
-  let cursor = 0
-  for (const g of grupos) {
-    const inicio = cursor
-    for (const b of g.bases) {
-      x[b] = cursor
-      cursor += PASSO_BASE
-    }
-    centroGrupo[g.id] = (inicio + cursor - PASSO_BASE) / 2 + LARGURA_BASE / 2
-    cursor += RESPIRO_GRUPO
-  }
-  const fim = cursor - RESPIRO_GRUPO - PASSO_BASE + LARGURA_BASE
-  return { x: x as Record<CodigoBase, number>, centroGrupo, centro: fim / 2 }
-}
 
 /** equipes = pior carro com origem no local (aviso no mapa geral); null quando todos estão normais. */
 type Dados211 = { materiais: number; nivel: Nivel; ativo: boolean; equipes: NivelItem | null }
@@ -127,23 +105,24 @@ type DadosAresta = { alerta?: boolean; reserva?: boolean; ativo?: boolean; despa
 type ArestaMapa = Edge<DadosAresta, 'rede'>
 
 /** Posições e desenho fixo. O que muda com os dados (nível, alerta, despacho) entra em nosVisiveis. */
-function nosPadrao(grupos: Grupo[]): NoMapa[] {
-  const { x, centroGrupo, centro } = posicoesBases(grupos)
+function nosPadrao(grupos: Grupo[], estreita: boolean): NoMapa[] {
+  const { bases, grupos: centros, centro, reserva } = posicoesDoMapa(grupos, estreita)
   const nos: NoMapa[] = [
-    { id: '3256', type: 'reserva', position: { x: 40, y: 50 }, data: { ativo: RECURSOS.reservas } },
+    { id: '3256', type: 'reserva', position: reserva, data: { ativo: RECURSOS.reservas } },
     { id: '211', type: 'geral', position: { x: centro - LARGURA_211 / 2, y: Y_211 }, data: { materiais: 0, nivel: 'sem', ativo: false, equipes: null } },
     { id: 'j0', type: 'juncao', position: { x: centro - MEIA_JUNCAO, y: Y_TRONCO }, data: {} },
-    ...grupos.map((g): NoMapa => ({ id: `j-${g.id}`, type: 'juncao', position: { x: centroGrupo[g.id] - MEIA_JUNCAO, y: Y_GRUPO }, data: { rotulo: g.rotulo } })),
+    ...grupos.map((g): NoMapa => ({ id: `j-${g.id}`, type: 'juncao', position: { x: centros[g.id].x - MEIA_JUNCAO, y: centros[g.id].y }, data: { rotulo: g.rotulo } })),
     ...grupos.flatMap((g) =>
       g.bases.map((codigo): NoMapa => ({
         id: `base-${codigo}`,
         type: 'base',
-        position: { x: x[codigo], y: Y_BASE },
+        position: bases[codigo] ?? { x: 0, y: 0 },
         data: { codigo, nome: nomeLocal(codigo), nivel: 'sem', divergencia: false, ativo: false, equipes: null },
       })),
     ),
   ]
-  const salvas = lerPosicoes()
+  // O que foi arrastado vale para o desenho da tela larga.
+  const salvas = estreita ? {} : lerPosicoes()
   return nos.map((n) => (salvas[n.id] ? { ...n, position: salvas[n.id] } : n))
 }
 
@@ -289,9 +268,13 @@ function NoBase({ data, selected }: NodeProps<Node<DadosBase, 'base'>>) {
 
 const TIPOS_NO = { geral: No211, reserva: NoReserva, juncao: NoJuncao, base: NoBase }
 
+const DESCIDA_LONGA = 200
+
 /** Ligação com cantos arredondados; se houver despacho, um caminhão percorre a linha em loop. */
 function ArestaRede({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<ArestaMapa>) {
-  const [caminho] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 18 })
+  // Fileira de baixo (tela estreita): desce reto e só vira perto do destino, sem passar por cima das bases.
+  const centerY = targetPosition === Position.Top && targetY - sourceY > DESCIDA_LONGA ? targetY - 24 : undefined
+  const [caminho] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 18, centerY })
   const classe = data?.alerta ? 'linha-mapa alerta' : data?.reserva ? 'linha-mapa reserva' : data?.ativo ? 'linha-mapa' : 'linha-mapa desligada'
   const despacho = data?.despacho
   return (
@@ -323,7 +306,7 @@ const TIPOS_ARESTA = { rede: ArestaRede }
 
 // ---------------------------------------------------------------------------
 
-function Controles({ onRestaurar }: { onRestaurar: () => void }) {
+function Controles({ onRestaurar, ajuste }: { onRestaurar: () => void; ajuste: typeof AJUSTE | typeof AJUSTE_ESTREITA }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow()
   return (
     <div className="controles-mapa">
@@ -337,7 +320,7 @@ function Controles({ onRestaurar }: { onRestaurar: () => void }) {
           <path d="M5 12h14" />
         </svg>
       </button>
-      <button type="button" className="botao-quadrado" aria-label="Enquadrar tudo" onClick={() => void fitView({ duration: 500, padding: AJUSTE })}>
+      <button type="button" className="botao-quadrado" aria-label="Enquadrar tudo" onClick={() => void fitView({ duration: 500, padding: ajuste })}>
         <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
         </svg>
@@ -380,6 +363,8 @@ function Legenda() {
 
 /** Espaço que os painéis de vidro ocupam por cima do mapa (esquerda e embaixo). */
 const AJUSTE = { top: '4%', right: '7%', bottom: '40%', left: '33%' } as const
+/** Na tela estreita o mapa fica sozinho: só desvia dos botões (direita) e da legenda (embaixo). */
+const AJUSTE_ESTREITA = { top: '12px', right: '60px', bottom: '64px', left: '12px' } as const
 
 type PropsGeral = {
   onAbrirLocal: (codigo: CodigoLocal) => void
@@ -399,7 +384,9 @@ function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBas
   // Só despacho que ainda não chegou vira caminhão na rua.
   const despachos = useMemo(() => todos.filter((d) => d.ativo && !d.recebidoPor), [todos])
   const ativos = useMemo(() => new Set(despachos.map((d) => d.base)), [despachos])
-  const [nos, setNos, aoMudarNos] = useNodesState<NoMapa>(nosPadrao(gruposVisiveis))
+  const estreita = useTelaEstreita()
+  const ajuste = estreita ? AJUSTE_ESTREITA : AJUSTE
+  const [nos, setNos, aoMudarNos] = useNodesState<NoMapa>(nosPadrao(gruposVisiveis, estreita))
   const { fitView } = useReactFlow()
 
   // Despacho novo acende a linha da base e põe o caminhão na rua, sem mexer nas posições arrastadas.
@@ -426,10 +413,10 @@ function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBas
     gravarPosicoes(atual)
   }, [])
   const restaurar = useCallback(() => {
-    apagarPosicoes()
-    setNos(nosPadrao(gruposVisiveis))
-    window.setTimeout(() => void fitView({ duration: 600, padding: AJUSTE }), 50)
-  }, [setNos, fitView, gruposVisiveis])
+    if (!estreita) apagarPosicoes()
+    setNos(nosPadrao(gruposVisiveis, estreita))
+    window.setTimeout(() => void fitView({ duration: 600, padding: ajuste }), 50)
+  }, [setNos, fitView, gruposVisiveis, estreita, ajuste])
 
   return (
     <ReactFlow<NoMapa, ArestaMapa>
@@ -446,22 +433,24 @@ function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBas
       }}
       onEdgeClick={(e, a) => {
         if (!a.data?.despacho) return
-        const caixa = (e.currentTarget as Element).closest('.react-flow')?.getBoundingClientRect()
+        const caixa = (e.currentTarget as Element).closest('.armazem-palco')?.getBoundingClientRect()
         onAbrirDespacho(a.data.despacho, e.clientX - (caixa?.left ?? 0), e.clientY - (caixa?.top ?? 0))
       }}
       fitView
-      fitViewOptions={{ padding: AJUSTE }}
-      minZoom={0.5}
+      fitViewOptions={{ padding: ajuste }}
+      minZoom={estreita ? 0.2 : 0.5}
       maxZoom={1.6}
       translateExtent={LIMITE_VISTA}
-      nodeExtent={LIMITE_PECAS}
+      nodeExtent={estreita ? undefined : LIMITE_PECAS}
+      // No toque, arrastar em cima de uma peça move o mapa, não a peça.
+      nodesDraggable={!estreita}
       nodesConnectable={false}
       edgesFocusable={false}
       proOptions={{ hideAttribution: true }}
       aria-label="Mapa do almoxarifado: 3256, 211 Geral e as bases por grupo. Linha acesa indica despacho a caminho. Clique numa base para ver as equipes dela. Arraste as peças para reorganizar."
     >
       <Legenda />
-      <Controles onRestaurar={restaurar} />
+      <Controles onRestaurar={restaurar} ajuste={ajuste} />
     </ReactFlow>
   )
 }
@@ -569,6 +558,7 @@ function nosDaBase(codigo: CodigoBase, equipes: Equipe[], retiradas: Retirada[],
 
 /** No mapa da base a barra de cima ocupa espaço: o armário desce para não ficar embaixo dela. */
 const AJUSTE_BASE = { ...AJUSTE, top: '20%' } as const
+const AJUSTE_BASE_ESTREITA = { ...AJUSTE_ESTREITA, top: '180px' } as const
 
 type PropsBase = {
   codigo: CodigoBase
@@ -582,6 +572,7 @@ function MapaDaBaseInterno({ codigo, onVoltar, onAbrirEquipe, onEstoque, onNovaE
   const { equipes, retiradas, grupos, estoques, poderes, kit, aplicados } = useDados()
   const { nos, arestas } = useMemo(() => nosDaBase(codigo, equipes, retiradas, grupos, estoques, kit, aplicados), [codigo, equipes, retiradas, grupos, estoques, kit, aplicados])
   const daOrigem = nos.length - 1
+  const estreita = useTelaEstreita()
   const nivel = nos[0].type === 'armario' ? nos[0].data.nivel : 'ok'
   return (
     <ReactFlow<NoFoco, ArestaMapa>
@@ -595,8 +586,8 @@ function MapaDaBaseInterno({ codigo, onVoltar, onAbrirEquipe, onEstoque, onNovaE
         if (n.type === 'armario') onEstoque()
       }}
       fitView
-      fitViewOptions={{ padding: AJUSTE_BASE, maxZoom: 1.2 }}
-      minZoom={0.5}
+      fitViewOptions={{ padding: estreita ? AJUSTE_BASE_ESTREITA : AJUSTE_BASE, maxZoom: 1.2 }}
+      minZoom={estreita ? 0.2 : 0.5}
       maxZoom={1.6}
       nodesConnectable={false}
       edgesFocusable={false}
@@ -668,17 +659,19 @@ type PropsMapa = PropsGeral & {
 
 /** Mapa geral da rede; com uma sub-base aberta, troca para o mapa dela com as equipes. */
 export function Mapa({ baseAberta, onVoltar, onAbrirEquipe, onNovaEquipe, ...geral }: PropsMapa) {
+  // Girou o aparelho e mudou de disposição: monta o mapa de novo, já enquadrado.
+  const tela = useTelaEstreita() ? 'estreita' : 'larga'
   return (
     <AnimatePresence mode="wait" initial={false}>
       {baseAberta ? (
         <motion.div key={`base-${baseAberta}`} className="mapa-camada" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.22 }}>
-          <ReactFlowProvider>
+          <ReactFlowProvider key={tela}>
             <MapaDaBaseInterno codigo={baseAberta} onVoltar={onVoltar} onAbrirEquipe={onAbrirEquipe} onEstoque={() => geral.onAbrirLocal(baseAberta)} onNovaEquipe={() => onNovaEquipe?.(baseAberta)} />
           </ReactFlowProvider>
         </motion.div>
       ) : (
         <motion.div key="geral" className="mapa-camada" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.06 }} transition={{ duration: 0.22 }}>
-          <ReactFlowProvider>
+          <ReactFlowProvider key={tela}>
             <MapaInterno {...geral} />
           </ReactFlowProvider>
         </motion.div>

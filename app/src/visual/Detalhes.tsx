@@ -64,6 +64,7 @@ import { JanelaContagem, JanelaImportarReservas, JanelaNovaSolicitacao } from '.
 import { JanelaEstoqueLocais } from './Separacao'
 import { CampoGuiaAssinada, Contador, Icone, Trilho, type ConteudoJanela } from './Paineis'
 import { CLASSE_DECISAO, ROTULO_SITUACAO, SELO_CAPACIDADE, SELO_NIVEL, subtituloLocal, TEXTO_CAPACIDADE, TEXTO_NIVEL, TEXTO_NIVEL_CARRO, TOM_NIVEL, TOM_SITUACAO } from './rotulos'
+import { useTelaEstreita } from './telaEstreita'
 
 /** Rota do cadastro de equipes que já grava no banco, enquanto a tela nova não cadastra. */
 const ROTA_EQUIPES = '/cadastros/equipes'
@@ -132,6 +133,8 @@ function rotuloJanela(c: ConteudoJanela, solicitacoes: Solicitacao[]): string {
 export function JanelaDetalhe({ conteudo, onFechar, palco, ...resto }: Props) {
   const { solicitacoes } = useDados()
   const controles = useDragControls()
+  // No celular a janela ocupa a tela: não há para onde arrastar.
+  const estreita = useTelaEstreita()
   const x = useMotionValue(0)
   const y = useMotionValue(0)
 
@@ -182,7 +185,7 @@ export function JanelaDetalhe({ conteudo, onFechar, palco, ...resto }: Props) {
             role="dialog"
             aria-modal="true"
             aria-label={rotuloJanela(conteudo, solicitacoes)}
-            drag
+            drag={!estreita}
             dragControls={controles}
             dragListener={false}
             dragMomentum={false}
