@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useSessao } from '../../auth/SessaoContext'
+import { Gaveta } from '../../components/Gaveta'
 import { SeletorLocais } from '../../components/SeletorLocais'
 import { Aviso, Campo, Carregando, PaginaTopo, Vazio } from '../../components/ui'
 import { erroEquipe, limparTexto, ordenarLocais, validarGrupo, type FormGrupo, type GrupoLista } from '../../lib/equipes'
@@ -78,7 +79,6 @@ export function Grupos() {
     <div className="pilha">
       <PaginaTopo
         titulo="Grupos de equipes"
-        trilha={['Cadastros', 'Grupos de equipes']}
         sub="Um grupo por supervisor e o da moto. Os locais padrão valem para as equipes novas e para quem troca de grupo; mudar aqui não mexe nas equipes já cadastradas."
         acoes={
           <button type="button" className="botao primario" onClick={() => abrir(null)}>
@@ -90,8 +90,11 @@ export function Grupos() {
       <Aviso tipo="sucesso">{ok}</Aviso>
 
       {edicao && (
-        <form className="cartao pilha" onSubmit={(e) => void salvar(e)} aria-label={edicao.titulo} noValidate>
-          <h2>{edicao.titulo}</h2>
+        <Gaveta titulo={edicao.titulo} onFechar={() => {
+          setEdicao(null)
+          setErro(null)
+        }}>
+        <form className="pilha" onSubmit={(e) => void salvar(e)} aria-label={edicao.titulo} noValidate>
           <div className="grade-cartoes">
             <Campo rotulo="Nome do grupo" ajuda="Nome do supervisor, como aparece nas telas.">
               <input value={edicao.form.nome} onChange={(e) => mudar({ nome: e.target.value })} />
@@ -134,6 +137,7 @@ export function Grupos() {
             </button>
           </div>
         </form>
+        </Gaveta>
       )}
 
       {consulta.carregando && !consulta.dados ? (
@@ -156,7 +160,7 @@ export function Grupos() {
             </thead>
             <tbody>
               {grupos.map((g) => (
-                <tr key={g.id}>
+                <tr key={g.id} className="clicavel" onClick={() => abrir(g)}>
                   <td>{g.nome}</td>
                   <td>{TIPO[g.tipo_equipe]}</td>
                   <td className="mono">{g.chave_planilha ?? <span className="sec">—</span>}</td>

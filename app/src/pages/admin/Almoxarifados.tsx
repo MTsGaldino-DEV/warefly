@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useSessao } from '../../auth/SessaoContext'
+import { Gaveta } from '../../components/Gaveta'
 import { Aviso, Campo, Carregando, PaginaTopo } from '../../components/ui'
 import { mensagemErro } from '../../lib/erros'
 import { rotuloStatus } from '../../lib/formato'
@@ -59,12 +60,15 @@ export function AdminAlmoxarifados() {
     <div className="pilha">
       <PaginaTopo
         titulo="Almoxarifados"
-        trilha={['Cadastros', 'Almoxarifados']}
         sub="O 3256 é externo e não opera o sistema. Novas bases ficam sob um almoxarifado regional."
         acoes={
           <button
             className="botao primario"
-            onClick={() => setForm({ codigo: '', nome: '', cidade: '', pai_id: regionais[0]?.id ?? '', ativo: true })}
+            onClick={() => {
+              setErro(null)
+              setOk(null)
+              setForm({ codigo: '', nome: '', cidade: '', pai_id: regionais[0]?.id ?? '', ativo: true })
+            }}
           >
             Nova base
           </button>
@@ -73,8 +77,8 @@ export function AdminAlmoxarifados() {
       <Aviso tipo="sucesso">{ok}</Aviso>
 
       {form && (
-        <form className="cartao pilha" onSubmit={salvar}>
-          <h2>{form.id ? `Editar ${form.nome}` : 'Nova base'}</h2>
+        <Gaveta titulo={form.id ? `Editar ${form.nome}` : 'Nova base'} onFechar={() => setForm(null)}>
+        <form className="pilha" onSubmit={salvar}>
           <div className="grade-2">
             <Campo rotulo="Código">
               <input required value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value.toUpperCase() })} />
@@ -111,6 +115,7 @@ export function AdminAlmoxarifados() {
             </button>
           </div>
         </form>
+        </Gaveta>
       )}
 
       {supervisores.carregando && <Carregando />}
@@ -133,7 +138,7 @@ export function AdminAlmoxarifados() {
               const pai = almoxarifados.find((p) => p.id === a.pai_id)
               const s = supervisores.dados?.get(a.id)
               return (
-                <tr key={a.id}>
+                <tr key={a.id} className="clicavel" onClick={() => editar(a)}>
                   <td className="mono">{a.codigo}</td>
                   <td>{a.nome}</td>
                   <td>{rotuloStatus(a.tipo === 'externo' ? 'externo' : a.tipo)}</td>

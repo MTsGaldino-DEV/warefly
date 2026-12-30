@@ -42,7 +42,7 @@ function diaSeguinte(iso: string) {
 }
 
 /**
- * Administração › Logs: tudo o que mudou de estado, com quem, quando e os
+ * Administração › Histórico: tudo o que mudou de estado, com quem, quando e os
  * itens. Pesquisa por período, tipo, local e texto (material, matrícula,
  * equipe, número do documento) e baixa a planilha.
  */
@@ -93,7 +93,7 @@ export function Logs() {
   return (
     <div className="pilha">
       <PaginaTopo
-        titulo="Logs"
+        titulo="Histórico"
         sub="Tudo o que muda de estado fica registrado: quem fez, quando, em qual documento e com quais itens. O registro começa em 19/10/2026 e não pode ser alterado."
       />
       <div className="linha">

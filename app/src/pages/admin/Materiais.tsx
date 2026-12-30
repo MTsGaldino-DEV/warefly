@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalogo } from '../../auth/CatalogoContext'
+import { Gaveta } from '../../components/Gaveta'
 import { Aviso, Campo, Carregando, PaginaTopo, Vazio } from '../../components/ui'
 import { mensagemErro } from '../../lib/erros'
 import { formatarMoeda, lerNumero } from '../../lib/formato'
@@ -71,16 +72,22 @@ export function AdminMateriais() {
     <div className="pilha">
       <PaginaTopo
         titulo="Materiais"
-        trilha={['Cadastros', 'Materiais']}
         sub={`${materiais.length} materiais no catálogo. O código SAP é a chave e não se repete.`}
         acoes={
           <>
+            <Link className="botao fantasma" to="/admin/saldo-inicial">
+              Saldo inicial
+            </Link>
             <Link className="botao secundario" to="/admin/materiais/importar">
               Importar planilha
             </Link>
             <button
               className="botao primario"
-              onClick={() => setForm({ codigo_sap: '', descricao: '', unidade: unidades[0]?.codigo ?? '', grupo: '', preco: '', ativo: true })}
+              onClick={() => {
+                setErro(null)
+                setOk(null)
+                setForm({ codigo_sap: '', descricao: '', unidade: unidades[0]?.codigo ?? '', grupo: '', preco: '', ativo: true })
+              }}
             >
               Novo material
             </button>
@@ -90,8 +97,8 @@ export function AdminMateriais() {
       <Aviso tipo="sucesso">{ok}</Aviso>
 
       {form && (
-        <form className="cartao pilha" onSubmit={salvar}>
-          <h2>{form.id ? `Editar ${form.codigo_sap}` : 'Novo material'}</h2>
+        <Gaveta titulo={form.id ? `Editar ${form.codigo_sap}` : 'Novo material'} onFechar={() => setForm(null)}>
+        <form className="pilha" onSubmit={salvar}>
           <div className="grade-2">
             <Campo rotulo="Código SAP">
               <input className="mono" required value={form.codigo_sap} onChange={(e) => setForm({ ...form, codigo_sap: e.target.value })} />
@@ -129,6 +136,7 @@ export function AdminMateriais() {
             </button>
           </div>
         </form>
+        </Gaveta>
       )}
 
       <Campo rotulo="Buscar">
@@ -164,7 +172,7 @@ export function AdminMateriais() {
               </thead>
               <tbody>
                 {visiveis.map((m) => (
-                  <tr key={m.id}>
+                  <tr key={m.id} className="clicavel" onClick={() => editar(m)}>
                     <td className="mono">{m.codigo_sap}</td>
                     <td>{m.descricao}</td>
                     <td>{m.unidade}</td>
@@ -216,20 +224,23 @@ export function AdminUnidades() {
   const [descricao, setDescricao] = useState('')
   const [fracao, setFracao] = useState(false)
   const [sigla, setSigla] = useState('')
+  const [nova, setNova] = useState(false)
   // Siglas em edição, por código da unidade (vazio = mostra a do banco)
   const [siglas, setSiglas] = useState<Record<string, string>>({})
   const [erro, setErro] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
 
-  async function executar(fn: () => Promise<unknown>, msg: string) {
+  async function executar(fn: () => Promise<unknown>, msg: string): Promise<boolean> {
     setErro(null)
     setOk(null)
     try {
       await fn()
       setOk(msg)
       await recarregar()
+      return true
     } catch (e) {
       setErro(mensagemErro(e))
+      return false
     }
   }
 
@@ -263,10 +274,22 @@ export function AdminUnidades() {
     <div className="pilha">
       <PaginaTopo
         titulo="Unidades"
-        trilha={['Cadastros', 'Unidades']}
         sub="Lista fechada. Unidade sem fração exige quantidade inteira. A importação não cria unidade: cadastre aqui antes. A sigla no SAP é como a unidade aparece na coluna UMB da planilha de reservas (ex.: PEÇ para PC)."
+        acoes={
+          <button
+            type="button"
+            className="botao primario"
+            onClick={() => {
+              setErro(null)
+              setOk(null)
+              setNova(true)
+            }}
+          >
+            Nova unidade
+          </button>
+        }
       />
-      <Aviso tipo="erro">{erro}</Aviso>
+      <Aviso tipo="erro">{nova ? null : erro}</Aviso>
       <Aviso tipo="sucesso">{ok}</Aviso>
       <div className="tabela-envoltorio">
         <table>
@@ -314,8 +337,11 @@ export function AdminUnidades() {
           </tbody>
         </table>
       </div>
+      {nova && (
+        <Gaveta titulo="Nova unidade" onFechar={() => setNova(false)}>
       <form
-        className="cartao linha-fim"
+        className="pilha"
+        aria-label="Nova unidade"
         onSubmit={(e) => {
           e.preventDefault()
           const novaSigla = sigla.trim()
@@ -336,7 +362,10 @@ export function AdminUnidades() {
                 }),
               ),
             `Unidade ${codigo.trim().toUpperCase()} cadastrada.`,
-          ).then(() => {
+          ).then((deu) => {
+            // Com erro, o painel fica aberto e nada do que foi digitado se perde.
+            if (!deu) return
+            setNova(false)
             setCodigo('')
             setDescricao('')
             setFracao(false)
@@ -344,23 +373,31 @@ export function AdminUnidades() {
           })
         }}
       >
-        <Campo rotulo="Código" style={{ maxWidth: 120 }}>
+        <Campo rotulo="Código">
           <input required value={codigo} onChange={(e) => setCodigo(e.target.value)} />
         </Campo>
-        <Campo rotulo="Descrição" style={{ flex: 1, minWidth: 180 }}>
+        <Campo rotulo="Descrição">
           <input value={descricao} onChange={(e) => setDescricao(e.target.value)} />
         </Campo>
-        <Campo rotulo="Sigla no SAP" style={{ maxWidth: 130 }}>
+        <Campo rotulo="Sigla no SAP">
           <input value={sigla} onChange={(e) => setSigla(e.target.value)} />
         </Campo>
         <label className="linha" style={{ minHeight: 42 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 0 }} checked={fracao} onChange={(e) => setFracao(e.target.checked)} />
           Aceita fração
         </label>
-        <button className="botao primario" type="submit">
-          Cadastrar unidade
-        </button>
+        <Aviso tipo="erro">{erro}</Aviso>
+        <div className="acoes">
+          <button type="button" className="botao secundario" onClick={() => setNova(false)}>
+            Cancelar
+          </button>
+          <button className="botao primario" type="submit">
+            Cadastrar unidade
+          </button>
+        </div>
       </form>
+        </Gaveta>
+      )}
     </div>
   )
 }

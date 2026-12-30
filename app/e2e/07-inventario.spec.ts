@@ -1,15 +1,17 @@
 import { expect, test } from '@playwright/test'
 import { abrirConta, entrar } from './apoio'
 
-// Carlos é o responsável do 211 (gestora do almoxarifado): vê Inventário, Logs, Motivos e Mínimos na Administração.
+// Carlos é o responsável do 211 (gestora do almoxarifado): vê Visão geral, Mínimos, Inventário, Histórico e Motivos na Administração.
 
 test('gestora lança o saldo inicial de uma base com material cadastrado na hora', async ({ page }) => {
   await entrar(page, 'carlos')
   await abrirConta(page)
   await page.getByRole('button', { name: 'Administração' }).click()
-  await expect(page).toHaveURL(/\/admin\/inventario$/)
-  const abas = page.getByRole('navigation', { name: 'Administração' }).getByRole('link')
-  await expect(abas).toHaveText(['Inventário', 'Logs', 'Motivos', 'Mínimos'])
+  await expect(page).toHaveURL(/\/admin$/)
+  const menu = page.getByRole('navigation', { name: 'Administração' }).getByRole('link')
+  // Mínimos pode trazer o número de locais sem mínimo.
+  await expect(menu).toHaveText(['Visão geral', /^Mínimos\d*$/, 'Inventário', 'Histórico', 'Motivos'])
+  await page.getByRole('navigation', { name: 'Administração' }).getByRole('link', { name: 'Inventário' }).click()
 
   await page.getByLabel('Local', { exact: true }).selectOption({ label: 'AIM · Aimorés' })
   await expect(page.getByText('Saldo inicial (implantação)')).toBeVisible()
@@ -27,9 +29,9 @@ test('gestora lança o saldo inicial de uma base com material cadastrado na hora
 test('gestora não abre as automações nem o Sobre', async ({ page }) => {
   await entrar(page, 'carlos')
   await page.goto('/admin/sobre')
-  await expect(page).toHaveURL(/\/admin\/inventario$/)
+  await expect(page).toHaveURL(/\/admin$/)
   await page.goto('/admin/automacoes')
-  await expect(page).toHaveURL(/\/admin\/inventario$/)
+  await expect(page).toHaveURL(/\/admin$/)
 })
 
 test('operador do 211 não tem Administração', async ({ page }) => {

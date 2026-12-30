@@ -1,16 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { ABAS_ADMIN, abasVisiveis, AUTOMACOES, ROTA_ADMIN } from './admin'
+import { AUTOMACOES, GRUPOS_ADMIN, gruposVisiveis, ROTA_ADMIN } from './admin'
 
 describe('administração', () => {
-  it('sub-abas ficam dentro de /admin', () => {
-    expect(ABAS_ADMIN.map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Mínimos', 'Usuários', 'Automações', 'Sobre'])
-    for (const aba of ABAS_ADMIN) expect(aba.para.startsWith(`${ROTA_ADMIN}/`)).toBe(true)
+  const rotulos = (p: { ehAdmin: boolean; ehGestora: boolean }) => gruposVisiveis(p).map((g) => [g.nome, ...g.itens.map((i) => i.rotulo)])
+
+  it('o menu fica em /admin ou /cadastros, sem endereço repetido', () => {
+    const rotas = GRUPOS_ADMIN.flatMap((g) => g.itens.map((i) => i.para))
+    expect(new Set(rotas).size).toBe(rotas.length)
+    for (const rota of rotas) expect(rota === ROTA_ADMIN || rota.startsWith(`${ROTA_ADMIN}/`) || rota.startsWith('/cadastros/')).toBe(true)
   })
 
-  it('admin vê tudo; gestora inventário, logs, motivos e mínimos; os demais, nada', () => {
-    expect(abasVisiveis({ ehAdmin: true, ehGestora: false }).map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Mínimos', 'Usuários', 'Automações', 'Sobre'])
-    expect(abasVisiveis({ ehAdmin: false, ehGestora: true }).map((a) => a.rotulo)).toEqual(['Inventário', 'Logs', 'Motivos', 'Mínimos'])
-    expect(abasVisiveis({ ehAdmin: false, ehGestora: false })).toEqual([])
+  it('admin vê tudo, agrupado por assunto', () => {
+    expect(rotulos({ ehAdmin: true, ehGestora: false })).toEqual([
+      ['', 'Visão geral'],
+      ['Pessoas', 'Usuários', 'Equipes', 'Grupos'],
+      ['Estoque', 'Materiais', 'Mínimos', 'Unidades', 'Almoxarifados'],
+      ['Rotina', 'Inventário', 'Automações'],
+      ['Controle', 'Histórico', 'Motivos'],
+    ])
+  })
+
+  it('gestora vê o que já acessava, mais a Visão geral; os demais, nada', () => {
+    expect(rotulos({ ehAdmin: false, ehGestora: true })).toEqual([
+      ['', 'Visão geral'],
+      ['Estoque', 'Mínimos'],
+      ['Rotina', 'Inventário'],
+      ['Controle', 'Histórico', 'Motivos'],
+    ])
+    expect(gruposVisiveis({ ehAdmin: false, ehGestora: false })).toEqual([])
   })
 
   it('automações têm id único e rota dentro de Automações', () => {

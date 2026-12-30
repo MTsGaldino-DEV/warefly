@@ -62,6 +62,7 @@ test('admin atribui bases ao supervisor Victor', async ({ page }) => {
   await entrar(page, 'admin')
   await page.goto('/admin/usuarios')
   await page.getByRole('row', { name: /Victor/ }).click()
+  await page.getByRole('tab', { name: 'Cargos' }).click()
   const supervisor = page.getByRole('group', { name: 'Supervisor' })
   for (const [codigo, base] of [['MNT', 'Mantena'], ['ITB', 'Itabirinha'], ['CRC', 'Coroaci']]) {
     await supervisor.getByRole('checkbox', { name: new RegExp(base) }).click()
@@ -111,14 +112,17 @@ test('gestora mantém os motivos de redução; supervisor não acessa', async ({
   await expect(page.getByRole('heading', { name: 'Motivos padrão', level: 1 })).toBeVisible()
   // Redução na aprovação abre primeiro, com os 7 padrões.
   await expect(page.getByLabel(/^Nome do motivo/)).toHaveCount(7)
-  await page.getByLabel('Novo motivo').fill('Pedido em duplicidade')
+  const painel = page.getByRole('dialog', { name: 'Novo motivo' })
+  await page.getByRole('button', { name: 'Novo motivo' }).click()
+  await painel.getByLabel('Motivo', { exact: true }).fill('Pedido em duplicidade')
   await page.getByRole('button', { name: 'Cadastrar motivo' }).click()
   await expect(page.getByText('Motivo "Pedido em duplicidade" cadastrado.')).toBeVisible()
   // O checkbox reflete o banco: muda depois que a gravação volta
   await page.getByLabel('Pedido em duplicidade ativo').click()
   await expect(page.getByText('Motivo "Pedido em duplicidade" inativado.')).toBeVisible()
   await expect(page.getByLabel('Pedido em duplicidade ativo')).not.toBeChecked()
-  await page.getByLabel('Novo motivo').fill('outro')
+  await page.getByRole('button', { name: 'Novo motivo' }).click()
+  await painel.getByLabel('Motivo', { exact: true }).fill('outro')
   await page.getByRole('button', { name: 'Cadastrar motivo' }).click()
   await expect(page.getByText('Já existe um motivo com esse nome.')).toBeVisible()
   await sair(page)

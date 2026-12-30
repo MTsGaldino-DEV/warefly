@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useSessao } from '../../auth/SessaoContext'
+import { Gaveta } from '../../components/Gaveta'
 import { Aviso, Campo, Carregando, PaginaTopo } from '../../components/ui'
 import { mensagemErro } from '../../lib/erros'
 import { supabase } from '../../lib/supabase'
@@ -26,6 +27,7 @@ export function MotivosReducao() {
   const [exigeTexto, setExigeTexto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
+  const [criando, setCriando] = useState(false)
 
   if (!ehGestora && !ehAdmin) return <Aviso tipo="erro">Acesso restrito à gestão do almoxarifado e ao administrador.</Aviso>
 
@@ -54,6 +56,7 @@ export function MotivosReducao() {
       `Motivo "${descricao}" cadastrado.`,
     )
     if (feito) {
+      setCriando(false)
       setNovo('')
       setExigeTexto(false)
     }
@@ -65,6 +68,19 @@ export function MotivosReducao() {
       <PaginaTopo
         titulo="Motivos padrão"
         sub={`${USOS.find((u) => u.uso === uso)?.sub} Motivo não é apagado: inative para tirar da lista. Com “exige texto”, quem escolhe precisa escrever o detalhe.`}
+        acoes={
+          <button
+            type="button"
+            className="botao primario"
+            onClick={() => {
+              setErro(null)
+              setOk(null)
+              setCriando(true)
+            }}
+          >
+            Novo motivo
+          </button>
+        }
       />
       <nav className="nav-pilulas" aria-label="Tipo de motivo">
         {USOS.map((u) => (
@@ -73,7 +89,7 @@ export function MotivosReducao() {
           </button>
         ))}
       </nav>
-      <Aviso tipo="erro">{erro ?? consulta.erro}</Aviso>
+      <Aviso tipo="erro">{criando ? null : (erro ?? consulta.erro)}</Aviso>
       <Aviso tipo="sucesso">{ok}</Aviso>
       {consulta.carregando && !consulta.dados ? (
         <Carregando />
@@ -146,18 +162,28 @@ export function MotivosReducao() {
           </table>
         </div>
       )}
-      <form className="cartao linha-fim" onSubmit={(e) => void cadastrar(e)}>
-        <Campo rotulo="Novo motivo" style={{ flex: 1, minWidth: 220 }}>
+      {criando && (
+        <Gaveta titulo="Novo motivo" sub={USOS.find((u) => u.uso === uso)?.rotulo} onFechar={() => setCriando(false)}>
+      <form className="pilha" aria-label="Novo motivo" onSubmit={(e) => void cadastrar(e)}>
+        <Campo rotulo="Motivo">
           <input value={novo} onChange={(e) => setNovo(e.target.value)} />
         </Campo>
         <label className="linha" style={{ minHeight: 42 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 0 }} checked={exigeTexto} onChange={(e) => setExigeTexto(e.target.checked)} />
           Exige texto livre
         </label>
-        <button className="botao primario" type="submit">
-          Cadastrar motivo
-        </button>
+        <Aviso tipo="erro">{erro}</Aviso>
+        <div className="acoes">
+          <button type="button" className="botao secundario" onClick={() => setCriando(false)}>
+            Cancelar
+          </button>
+          <button className="botao primario" type="submit">
+            Cadastrar motivo
+          </button>
+        </div>
       </form>
+        </Gaveta>
+      )}
     </div>
   )
 }

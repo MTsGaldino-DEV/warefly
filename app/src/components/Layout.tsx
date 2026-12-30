@@ -6,9 +6,11 @@ import { Outlet, useLocation } from 'react-router-dom'
  */
 export function Layout() {
   const local = useLocation()
+  // A moldura da administração não remonta ao trocar de tela (ela mesma recarrega o conteúdo).
+  const chave = /^\/(admin|cadastros)(\/|$)/.test(local.pathname) ? 'administracao' : local.pathname
   return (
     <div className="app foco">
-      <main className="conteudo-foco" key={local.pathname}>
+      <main className="conteudo-foco" key={chave}>
         <Outlet />
       </main>
     </div>

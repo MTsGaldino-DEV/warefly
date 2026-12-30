@@ -142,7 +142,7 @@ test('reserva que saiu do GDIS é arquivada pela gestora; o operador do 211 só 
 test('gestora pesquisa no log e baixa a planilha', async ({ page }) => {
   await entrar(page, 'carlos')
   await page.goto('/admin/logs')
-  await expect(page.getByRole('heading', { name: 'Logs' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Histórico', level: 1 })).toBeVisible()
   await page.getByLabel('Tipo').selectOption('solicitacao')
   await page.getByLabel('Buscar').fill('parafuso e2e log')
   await page.getByRole('button', { name: 'Pesquisar' }).click()
