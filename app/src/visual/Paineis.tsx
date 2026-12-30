@@ -800,7 +800,8 @@ export function PopoverDespacho({
   return (
     <motion.div
       className="vidro popover-v2"
-      style={{ left: x + 16, top: y - 20 }}
+      // Perto da borda direita, encosta nela em vez de sair da tela (264 de largura + 8 de folga).
+      style={{ left: `min(${x + 16}px, calc(100% - 272px))`, top: y - 20 }}
       initial={{ opacity: 0, scale: 0.9, y: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.9, y: 8 }}
