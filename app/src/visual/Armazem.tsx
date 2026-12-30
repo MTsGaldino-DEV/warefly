@@ -243,9 +243,16 @@ function Inicio() {
                   onAbrirDespacho={(despacho, x, y) => setPopover({ despacho, x, y })}
                   onAbrirReserva={() => setGaveta({ tipo: 'reservas' })}
                 />
-              ) : (
+              ) : dados.carregando ? (
                 <p className="aviso-palco vidro" role="status">
-                  {dados.erro ? `Não foi possível carregar o almoxarifado: ${dados.erro}` : 'Carregando o almoxarifado…'}
+                  Carregando o almoxarifado…
+                </p>
+              ) : (
+                <p className={`aviso-palco vidro${dados.erro ? ' erro' : ''}`} role={dados.erro ? 'alert' : 'status'}>
+                  {dados.erro ? `Não foi possível carregar o almoxarifado. ${dados.erro}` : 'Nenhuma base apareceu para o seu usuário.'}{' '}
+                  <button type="button" className="mini-botao" onClick={() => void dados.recarregar()}>
+                    Tentar de novo
+                  </button>
                 </p>
               )}
               {dados.erro && grupos.length > 0 && (

@@ -225,6 +225,10 @@ const VAZIO: DadosArmazem = {
 
 /** Janela do histórico que o Início carrega: o que está aberto mais os últimos 90 dias. */
 const DIAS_HISTORICO = 90
+/** Sem resposta do banco nesse tempo, o Início avisa e deixa tentar de novo. */
+// eslint-disable-next-line react-refresh/only-export-components
+export const LIMITE_ESPERA_MS = 15_000
+const DEMOROU = 'O servidor está demorando para responder. Verifique a internet e tente de novo.'
 const MATERIAL = 'materiais(codigo_sap, descricao, unidade)'
 const GUIA = 'guias_assinadas(caminho, formato, anexado_em, anexado_por)'
 
@@ -262,6 +266,11 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
     if (!id211) return null
     const minha = ++versao.current
     setDados((d) => ({ ...d, carregando: true, erro: null }))
+    // Só avisa: a leitura continua. Se a resposta atrasada chegar, ela preenche a tela; e quem
+    // acabou de gravar segue esperando, senão o formulário voltaria como se não tivesse gravado.
+    const limite = setTimeout(() => {
+      if (minha === versao.current) setDados((d) => ({ ...d, carregando: false, erro: DEMOROU }))
+    }, LIMITE_ESPERA_MS)
     try {
       const desde = isoData(diasAtras(DIAS_HISTORICO))
       const [grupos, saldos, consumoRes, disponivelRes, separadoRes, pedidos, remessas, saidas, equipes, colaboradores, divergencias, motivos, usuarios, reservas, contagens, kit, minimosEquipe, minimosLocal, aplicados, seriais, serializados, minhaEquipe] = await Promise.all([
@@ -357,6 +366,8 @@ export function DadosArmazemProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (minha === versao.current) setDados((d) => ({ ...d, carregando: false, erro: mensagemErro(e) }))
       return null
+    } finally {
+      clearTimeout(limite)
     }
   }, [id211, codigoDe, meuId])
 
