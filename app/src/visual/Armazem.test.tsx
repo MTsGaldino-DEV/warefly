@@ -6,9 +6,13 @@ import { Armazem } from './Armazem'
 import { filaDoCargo } from './modelo'
 import { ctxDeTeste } from './sap/dadosDeTeste'
 
+const { recarregar, leitura } = vi.hoisted(() => ({
+  recarregar: vi.fn(async () => null),
+  leitura: { erro: null as string | null, carregando: false },
+}))
 vi.mock('./DadosArmazem', () => ({
   DadosArmazemProvider: ({ children }: { children: ReactNode }) => children,
-  useDados: () => ({ ...ctxDeTeste(), grupos: [], erro: null, carregando: false, recarregar: vi.fn() }),
+  useDados: () => ({ ...ctxDeTeste(), grupos: [], ...leitura, recarregar }),
 }))
 vi.mock('./Mapa', () => ({ Mapa: () => null }))
 vi.mock('./Paineis', () => ({ CartoesGraficos: () => null, CartoesSupervisor: () => null, Gaveta: ({ conteudo }: { conteudo: { tipo: string } | null }) => (conteudo ? <input aria-label="campo da gaveta" /> : null), Icone: () => null, Indicadores: () => null, PainelSaida: () => null, PopoverDespacho: () => null }))
@@ -20,6 +24,8 @@ vi.mock('../auth/SessaoContext', () => ({ useSessao: () => ({ perfil: { nome: 'T
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.clearAllMocks()
+  Object.assign(leitura, { erro: null, carregando: false })
 })
 
 const abrir = () =>
@@ -83,5 +89,31 @@ describe('Início com as duas visões', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Notificações/ }))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Solicitações de material')
     expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull()
+  })
+})
+
+describe('Início sem dados na tela', () => {
+  const tentar = () => screen.queryByRole('button', { name: 'Tentar de novo' })
+
+  it('enquanto carrega, só avisa', () => {
+    leitura.carregando = true
+    abrir()
+    expect(screen.getByText('Carregando o almoxarifado…')).not.toBeNull()
+    expect(tentar()).toBeNull()
+  })
+
+  it('se a primeira carga falhar, mostra o motivo e deixa tentar de novo', () => {
+    leitura.erro = 'O servidor está demorando para responder.'
+    abrir()
+    expect(screen.getByRole('alert').textContent).toMatch(/O servidor está demorando para responder\./)
+    fireEvent.click(tentar()!)
+    expect(recarregar).toHaveBeenCalledOnce()
+  })
+
+  it('carga concluída sem nenhuma base não fica em "Carregando"', () => {
+    abrir()
+    expect(screen.queryByText('Carregando o almoxarifado…')).toBeNull()
+    expect(screen.getByText(/Nenhuma base apareceu/)).not.toBeNull()
+    expect(tentar()).not.toBeNull()
   })
 })
