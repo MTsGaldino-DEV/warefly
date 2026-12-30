@@ -626,6 +626,11 @@
   .armazem { height: auto; overflow: visible; }
   .armazem-topo { grid-template-columns: 1fr auto; }
   .armazem-menu { grid-column: 1 / -1; order: 3; overflow-x: auto; }
+  /* Título e indicadores não cabem lado a lado: título em cima, indicadores em colunas iguais embaixo. */
+  .armazem-cabecalho { flex-wrap: wrap; gap: var(--esp-8); }
+  .armazem-titulo { flex: 1 1 100%; min-width: 0; }
+  .armazem-cabecalho .indicadores { flex: 1 1 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--esp-6); }
+  .armazem-cabecalho .indicador { align-items: flex-start; }
   .armazem-palco { height: 70dvh; flex: none; }
   .armazem.modo-sap .armazem-palco { height: auto; min-height: 80dvh; }
   .painel-solicitacoes { position: relative; left: auto; top: auto; bottom: auto; width: auto; margin: var(--esp-8); max-height: none; }
