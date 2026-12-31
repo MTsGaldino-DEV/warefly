@@ -622,6 +622,22 @@
   /* Tela estreita: os gráficos continuam na tela, em fileira que rola de lado. */
   .cartoes-graficos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 250px; overflow-x: auto; pointer-events: auto; padding-bottom: var(--esp-2); }
 }
+@media (min-width: 801px) and (max-width: 1240px) {
+  /* Tablet e janela reduzida: por cima do mapa, painel e cartões cobririam as bases. O painel fica à
+     esquerda, o mapa à direita e os cartões embaixo do mapa; se faltar altura, a página rola. */
+  .armazem:not(.modo-sap) { height: auto; min-height: 100dvh; overflow: visible; }
+  .armazem:not(.modo-sap) .armazem-palco { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--esp-8); padding: 0 var(--esp-11) var(--esp-9) calc(340px + var(--esp-11) * 2); }
+  .armazem:not(.modo-sap) .mapa-camada { position: relative; inset: auto; flex: 1 0 auto; height: 560px; }
+  .armazem:not(.modo-sap) .cartoes-graficos { position: static; order: 1; }
+  .armazem:not(.modo-sap) .aviso-palco { left: calc(340px + var(--esp-11) * 2); transform: none; max-width: min(560px, calc(100% - 340px - var(--esp-11) * 3)); }
+  .armazem:not(.modo-sap) .legenda-mapa { top: auto; bottom: 0; left: 0; right: 0; flex-wrap: wrap; justify-content: center; gap: var(--esp-2) var(--esp-6); }
+  .armazem:not(.modo-sap) .controles-mapa { right: 0; }
+  .armazem:not(.modo-sap) .barra-base { left: 0; right: 0; flex-wrap: wrap; }
+  /* Presas à tela, porque a página rola. */
+  .armazem:not(.modo-sap) :is(.gaveta-veu, .janela-veu, .gaveta, .janela) { position: fixed; }
+  .armazem:not(.modo-sap) :is(.gaveta, .janela) { top: var(--esp-9); }
+  .armazem:not(.modo-sap) .janela { max-height: calc(100dvh - 2 * var(--esp-9)); }
+}
 @media (max-width: 800px) {
   .armazem { height: auto; overflow: visible; }
   .armazem-topo { grid-template-columns: 1fr auto; }

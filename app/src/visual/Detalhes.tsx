@@ -133,7 +133,7 @@ function rotuloJanela(c: ConteudoJanela, solicitacoes: Solicitacao[]): string {
 export function JanelaDetalhe({ conteudo, onFechar, palco, ...resto }: Props) {
   const { solicitacoes } = useDados()
   const controles = useDragControls()
-  // No celular a janela ocupa a tela: não há para onde arrastar.
+  // Na tela estreita a janela ocupa a largura toda: não há para onde arrastar.
   const estreita = useTelaEstreita()
   const x = useMotionValue(0)
   const y = useMotionValue(0)

@@ -442,7 +442,7 @@ function MapaInterno({ onAbrirLocal, onAbrirDespacho, onAbrirReserva, onAbrirBas
       maxZoom={1.6}
       translateExtent={LIMITE_VISTA}
       nodeExtent={estreita ? undefined : LIMITE_PECAS}
-      // No toque, arrastar em cima de uma peça move o mapa, não a peça.
+      // Na tela estreita, arrastar em cima de uma peça move o mapa, não a peça.
       nodesDraggable={!estreita}
       nodesConnectable={false}
       edgesFocusable={false}
