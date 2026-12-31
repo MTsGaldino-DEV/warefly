@@ -1170,4 +1170,10 @@ button.chip-mini:hover { background: var(--st-alerta-fundo); color: var(--st-ale
   .cartao-grafico .indicadores { gap: var(--esp-4); }
   .cartao-grafico .barras { height: 28px; }
 }
+@media (max-height: 745px) {
+  /* Tela baixa: número e legenda na mesma linha, e a lista com três itens. */
+  .cartao-grafico .lista-minimo li:nth-child(n + 4) { display: none; }
+  .cartao-grafico .indicador > div:first-child { display: flex; align-items: center; gap: var(--esp-5); }
+  .cartao-grafico .indicador-legenda { margin-top: 0; }
+}
 .lancar-aplicado .dupla-botoes .campo-bloco:last-child { flex: 1; }
